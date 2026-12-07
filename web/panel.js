@@ -15,6 +15,7 @@ const PSCT_TUTORIAL_IMAGE = new URL("./psct-tutorial.webp", import.meta.url).hre
 const PSCT_TUTORIAL_EXPOSED_IMAGE = new URL("./psct-tutorial-exposed.webp", import.meta.url).href;
 const PSCT_TUTORIAL_DIALOG_IMAGE = new URL("./psct-tutorial-dialog.webp", import.meta.url).href;
 let dragWorkflow = null;
+let workflowMenu = null;
 let dragParamNode = null;
 let workflowDropIndex = null;
 let paramDropIndex = null;
@@ -917,6 +918,89 @@ function injectStyle() {
     .ps-v2-btn:hover { background: var(--comfy-menu-bg, #333); }
     .ps-v2-btn[disabled] { opacity: .5; cursor: not-allowed; }
     .ps-v2-icon-btn { padding: 2px 6px; font-size: 12px; line-height: 1; min-width: 24px; }
+    .ps-v2-more-btn { display: inline-flex; align-items: center; justify-content: center; height: 20px; padding: 0 6px; font-size: 16px; line-height: 1; }
+    .ps-v2-menu {
+      position: fixed;
+      z-index: 10000;
+      min-width: 174px;
+      padding: 4px;
+      border: 1px solid var(--border-color, #444);
+      border-radius: 7px;
+      background: var(--comfy-menu-bg, #242424);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, .38);
+    }
+    .ps-v2-menu-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      width: 100%;
+      padding: 7px 9px;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--fg-color, #d0d8e2);
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .ps-v2-menu-item:hover:not([disabled]) { background: rgba(78, 161, 255, .16); }
+    .ps-v2-menu-item[disabled] { opacity: .42; cursor: not-allowed; }
+    .ps-v2-menu-icon { width: 18px; flex: 0 0 18px; text-align: center; opacity: .95; }
+    .ps-v2-menu-sep { height: 1px; margin: 4px 6px; background: var(--border-color, #444); }
+    .ps-v2-export-filename { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #9fd3f4; word-break: break-all; }
+    .ps-v2-export-files { display: flex; flex-direction: column; gap: 4px; padding: 7px; border: 1px solid var(--border-color, #444); border-radius: 6px; background: rgba(0, 0, 0, .12); }
+    .ps-v2-export-file { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 4px 2px; }
+    .ps-v2-export-file-icon { flex: 0 0 16px; text-align: center; color: #9fd3f4; }
+    .ps-v2-export-file-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+    .ps-v2-export-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ps-v2-export-file-sub { color: var(--fg-color, #999); opacity: .72; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ps-v2-export-file-size { flex: 0 0 auto; color: var(--fg-color, #999); opacity: .72; font-size: 10px; font-variant-numeric: tabular-nums; }
+    .ps-v2-export-presets { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
+    .ps-v2-export-presets-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ps-v2-export-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-weight: 600; }
+    .ps-v2-export-check input, .ps-v2-export-preset input { margin: 0; accent-color: #1473e6; }
+    .ps-v2-export-preset-list { display: flex; flex-direction: column; gap: 5px; }
+    .ps-v2-export-preset { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 7px; border: 1px solid var(--border-color, #444); border-radius: 5px; background: rgba(0, 0, 0, .12); cursor: pointer; }
+    .ps-v2-export-preset:hover { border-color: #4b6b86; }
+    .ps-v2-export-preset-main { flex: 1; min-width: 0; }
+    .ps-v2-export-preset-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ps-v2-export-preset-refs { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; min-height: 34px; }
+    .ps-v2-export-preset-ref { width: 34px; height: 34px; object-fit: cover; border-radius: 3px; border: 1px solid #3b3b3b; background: #1b1b1b; }
+    .ps-v2-export-preset-no-refs { color: var(--fg-color, #999); opacity: .6; font-size: 10px; white-space: nowrap; }
+    .ps-v2-import-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 100px; padding: 14px; border: 1px dashed #4a6b86; border-radius: 9px; background: rgba(20, 115, 230, .07); text-align: center; cursor: pointer; user-select: none; }
+    .ps-v2-import-drop:hover, .ps-v2-import-drop.is-dragover { border-color: #4ea1ff; background: rgba(78, 161, 255, .14); }
+    .ps-v2-import-drop.is-loading { opacity: .7; pointer-events: none; }
+    .ps-v2-import-drop-icon { color: #7fc8ff; font-size: 24px; line-height: 1; }
+    .ps-v2-import-drop-title { font-weight: 600; }
+    .ps-v2-import-drop-sub { color: var(--fg-color, #999); opacity: .65; font-size: 10px; }
+    .ps-v2-import-status { min-height: 16px; font-size: 11px; color: var(--fg-color, #aaa); }
+    .ps-v2-import-status.is-ok { color: #6cbf5f; }
+    .ps-v2-import-status.is-error { color: #e06060; }
+    .ps-v2-import-details { display: flex; flex-direction: column; gap: 15px; }
+    .ps-v2-import-source { color: var(--fg-color, #999); font-size: 11.5px; line-height: 1.6; word-break: break-all; }
+    .ps-v2-import-field { display: flex; flex-direction: column; gap: 6px; }
+    .ps-v2-import-label { margin-top: 0; font-size: 12px; font-weight: 700; color: #e2e8ee; }
+    .ps-v2-import-input, .ps-v2-import-select { width: 100%; height: 34px; box-sizing: border-box; padding: 7px 10px; border-radius: 5px; border: 1px solid #4c4c4c; background: #1e1e1e; color: #e0e0e0; font-size: 12px; }
+    .ps-v2-import-hint { min-height: 15px; font-size: 10.5px; color: var(--fg-color, #999); }
+    .ps-v2-import-hint.is-ok { color: #6cbf5f; }
+    .ps-v2-import-hint.is-error { color: #e06060; }
+    .ps-v2-import-presets { display: flex; flex-direction: column; gap: 9px; padding-top: 14px; border-top: 1px solid #363636; }
+    .ps-v2-import-presets-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .ps-v2-import-check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px; font-weight: 700; }
+    .ps-v2-import-check input, .ps-v2-import-preset input { margin: 0; accent-color: #1473e6; }
+    .ps-v2-import-preset-list { display: flex; flex-direction: column; gap: 8px; }
+    .ps-v2-import-preset { display: flex; align-items: center; gap: 10px; min-height: 56px; min-width: 0; padding: 9px 11px; border: 1px solid #404040; border-radius: 6px; background: #202020; cursor: pointer; }
+    .ps-v2-import-preset:hover { border-color: #4b6b86; }
+    .ps-v2-import-preset-main { flex: 1; min-width: 0; }
+    .ps-v2-import-preset-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #dfe5eb; }
+    .ps-v2-import-preset-refs { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; min-height: 38px; }
+    .ps-v2-import-preset-ref { width: 38px; height: 38px; object-fit: cover; border-radius: 4px; border: 1px solid #3c3c3c; background: #1b1b1b; }
+    .ps-v2-import-preset-missing { display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 4px; border: 1px solid #704040; color: #e06060; background: rgba(224, 96, 96, .08); font-weight: 700; }
+    .ps-v2-import-preset-no-refs { color: var(--fg-color, #999); opacity: .6; font-size: 10px; white-space: nowrap; }
+    .ps-v2-import-missing { padding: 10px 12px; border: 1px solid #6a3333; border-radius: 6px; background: rgba(224, 96, 96, .08); color: #f0a0a0; font-size: 11px; line-height: 1.55; }
+    .ps-v2-import-missing-title { font-weight: 700; margin-bottom: 3px; }
+    .ps-v2-import-missing-hint { margin-top: 4px; color: #d8b0b0; }
+    .ps-v2-import-warning { padding: 10px 12px; border: 1px solid #60482d; border-radius: 6px; background: rgba(232, 163, 61, .08); color: #e9c98e; font-size: 11.5px; line-height: 1.55; }
     .ps-v2-section { border: 1px solid var(--border-color, #444); border-radius: 6px; padding: 8px; }
     .ps-v2-section-plain { border: none; border-radius: 0; padding: 0; }
     .ps-v2-current { margin: 8px 0 4px; padding: 0 2px; line-height: 1.6; min-width: 0; }
@@ -932,6 +1016,9 @@ function injectStyle() {
     .ps-v2-btn-success { background: #2f8f46; border-color: #2f8f46; }
     .ps-v2-btn-success:hover { background: #277a3b; }
     .ps-v2-title { font-weight: 600; margin-bottom: 8px; line-height: 1.5; color: #c6d0db; }
+    .ps-v2-workflow-list-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ps-v2-workflow-list-title-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ps-v2-import-share-btn { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; font-size: 11px; padding: 3px 8px; white-space: nowrap; }
     .ps-v2-section-plain .ps-v2-title { margin-bottom: 10px; }
     .ps-v2-section-plain > .ps-v2-muted { margin-top: 6px; line-height: 1.7; }
     .ps-v2-table { width: 100%; border-collapse: collapse; }
@@ -1781,6 +1868,113 @@ function renderCategories() {
   ]);
 }
 
+function closeWorkflowMenu() {
+  if (!workflowMenu) return;
+  const current = workflowMenu;
+  workflowMenu = null;
+  current.cleanup();
+}
+
+function openWorkflowMenu(event, category, workflow, workflowOpen) {
+  event.preventDefault();
+  event.stopPropagation();
+  const anchorButton = event.currentTarget;
+  if (workflowMenu && workflowMenu.anchor === anchorButton) {
+    closeWorkflowMenu();
+    return;
+  }
+  closeWorkflowMenu();
+
+  const item = (icon, label, disabled, title, action) =>
+    h(
+      "button",
+      {
+        type: "button",
+        class: "ps-v2-menu-item",
+        role: "menuitem",
+        disabled: disabled ? "disabled" : undefined,
+        title: title || label,
+        onclick: (clickEvent) => {
+          clickEvent.preventDefault();
+          clickEvent.stopPropagation();
+          closeWorkflowMenu();
+          action();
+        },
+      },
+      [h("span", { class: "ps-v2-menu-icon", "aria-hidden": "true" }, icon), h("span", {}, label)]
+    );
+
+  const menu = h(
+    "div",
+    { class: "ps-v2-menu ps-v2-workflow-menu", role: "menu", "aria-label": t("workflowMore", "更多操作") },
+    [
+      item("⧉", t("copyWorkflow", "复制工作流"), false, t("copyWorkflow", "复制工作流"), () =>
+        openCopyWorkflowDialog(category, workflow.name)
+      ),
+      item(
+        "⇧",
+        t("exportSharePack", "导出 PSCT 分享包"),
+        !workflow.hasApi,
+        workflow.hasApi
+          ? t("exportSharePack", "导出 PSCT 分享包")
+          : t("workflowNeedsExport", "此工作流缺少 Photoshop 插件端 api，请打开工作流后重新保存一次（可使用 Ctrl+S）"),
+        () => exportSharePack(category, workflow.name)
+      ),
+      item(
+        "✎",
+        t("renameWorkflow", "重命名工作流"),
+        workflowOpen,
+        workflowOpen ? t("workflowOpenFirst", "请先关闭该工作流") : t("renameWorkflow", "重命名工作流"),
+        () => renameWorkflowEntry(category, workflow.name)
+      ),
+      h("div", { class: "ps-v2-menu-sep" }),
+      item(
+        "🗑",
+        t("deleteWorkflow", "删除工作流"),
+        workflowOpen,
+        workflowOpen ? t("workflowOpenFirst", "请先关闭该工作流") : t("deleteWorkflow", "删除工作流"),
+        () => deleteWorkflowEntry(category, workflow.name)
+      ),
+    ]
+  );
+
+  document.body.appendChild(menu);
+  const anchor = event.currentTarget.getBoundingClientRect();
+  menu.style.top = "0px";
+  menu.style.right = `${Math.max(8, window.innerWidth - anchor.right)}px`;
+  const menuRect = menu.getBoundingClientRect();
+  let top = anchor.bottom + 4;
+  if (top + menuRect.height > window.innerHeight - 8) {
+    top = anchor.top - menuRect.height - 4;
+  }
+  menu.style.top = `${Math.max(8, top)}px`;
+
+  const onPointer = (pointerEvent) => {
+    // Let the button's click handler toggle its own menu.
+    if (pointerEvent.target?.closest?.(".ps-v2-more-btn")) return;
+    if (!menu.contains(pointerEvent.target)) closeWorkflowMenu();
+  };
+  const onKey = (keyEvent) => {
+    if (keyEvent.key === "Escape") closeWorkflowMenu();
+  };
+  const onViewport = () => closeWorkflowMenu();
+  document.addEventListener("pointerdown", onPointer, true);
+  document.addEventListener("keydown", onKey, true);
+  window.addEventListener("resize", onViewport);
+  window.addEventListener("scroll", onViewport, true);
+
+  workflowMenu = {
+    anchor: anchorButton,
+    cleanup: () => {
+      document.removeEventListener("pointerdown", onPointer, true);
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", onViewport);
+      window.removeEventListener("scroll", onViewport, true);
+      menu.remove();
+    },
+  };
+}
+
 function renderWorkflowList() {
   const current = state.categories.find((item) => item.name === state.category);
   const workflows = current ? current.workflows : [];
@@ -1878,44 +2072,6 @@ function renderWorkflowList() {
               "button",
               {
                 class: "ps-v2-btn ps-v2-icon-btn",
-                title: t("copyWorkflow", "复制工作流"),
-                onclick: (event) => {
-                  event.stopPropagation();
-                  openCopyWorkflowDialog(state.category, workflow.name);
-                },
-              },
-              "⧉"
-            ),
-            h(
-              "button",
-              {
-                class: "ps-v2-btn ps-v2-icon-btn",
-                title: workflowOpen ? t("workflowOpenFirst", "请先关闭该工作流") : t("renameWorkflow", "重命名工作流"),
-                disabled: workflowOpen ? "disabled" : undefined,
-                onclick: (event) => {
-                  event.stopPropagation();
-                  renameWorkflowEntry(state.category, workflow.name);
-                },
-              },
-              "✎"
-            ),
-            h(
-              "button",
-              {
-                class: "ps-v2-btn ps-v2-icon-btn",
-                title: workflowOpen ? t("workflowOpenFirst", "请先关闭该工作流") : t("deleteWorkflow", "删除工作流"),
-                disabled: workflowOpen ? "disabled" : undefined,
-                onclick: (event) => {
-                  event.stopPropagation();
-                  deleteWorkflowEntry(state.category, workflow.name);
-                },
-              },
-              t("deleteShort", "删")
-            ),
-            h(
-              "button",
-              {
-                class: "ps-v2-btn ps-v2-icon-btn",
                 title: workflowOpen ? t("workflowOpenFirst", "请先关闭该工作流") : t("moveToOtherGroup", "移动到其它分组"),
                 disabled: workflowOpen ? "disabled" : undefined,
                 onclick: (event) => {
@@ -1951,13 +2107,40 @@ function renderWorkflowList() {
               },
               "↓"
             ),
+            h(
+              "button",
+              {
+                class: "ps-v2-btn ps-v2-icon-btn ps-v2-more-btn",
+                title: t("workflowMore", "更多操作"),
+                "aria-label": t("workflowMore", "更多操作"),
+                "aria-haspopup": "menu",
+                onclick: (event) => openWorkflowMenu(event, state.category, workflow, workflowOpen),
+              },
+              "⋯"
+            ),
           ]
         );
       })
     : [h("div", { class: "ps-v2-muted" }, "—")];
 
   return h("div", { class: "ps-v2-section" }, [
-    h("div", { class: "ps-v2-title" }, t("workflowList", "此分组下的工作流(用于Photoshop插件调用)")),
+    h("div", { class: "ps-v2-title ps-v2-workflow-list-title" }, [
+      h(
+        "span",
+        { class: "ps-v2-workflow-list-title-text" },
+        t("workflowList", "此分组下的工作流(用于Photoshop插件调用)")
+      ),
+      h(
+        "button",
+        {
+          type: "button",
+          class: "ps-v2-btn ps-v2-import-share-btn",
+          title: t("importSharePack", "导入 PSCT 分享包"),
+          onclick: () => openShareImportDialog(),
+        },
+        [h("span", { "aria-hidden": "true" }, "⇩"), h("span", {}, t("importSharePack", "导入 PSCT 分享包"))]
+      ),
+    ]),
     h(
       "div",
       {
@@ -3218,6 +3401,784 @@ async function openCopyWorkflowDialog(category, name) {
     });
     await syncFrontendWorkflows();
   }, t("workflowCopied", "已复制工作流"));
+}
+
+function openShareExportDialog(preview) {
+  const { overlay, body, footer, close } = createDialogFrame({
+    id: "psct-export-share-dialog",
+    title: t("exportSharePack", "导出 PSCT 分享包"),
+    panelStyle: "width:min(620px,94vw);",
+    bodyStyle: "max-height:min(74vh,680px);overflow:auto;",
+  });
+  document.body.appendChild(overlay);
+
+  const presetEntries = Array.isArray(preview.presetEntries) ? preview.presetEntries : [];
+  const selectedPresets = new Set(presetEntries.map((entry) => entry.name));
+  const fileNameBase = String(
+    preview.fileNameBase || preview.workflow.displayName || preview.workflow.name || "PSCT分享包"
+  );
+
+  const source = document.createElement("div");
+  source.className = "ps-v2-muted";
+  source.textContent = `${preview.workflow.category} / ${preview.workflow.displayName || preview.workflow.name}`;
+  body.appendChild(source);
+
+  const fileName = document.createElement("div");
+  fileName.className = "ps-v2-export-filename";
+  body.appendChild(fileName);
+
+  const summary = document.createElement("div");
+  summary.className = "ps-v2-muted";
+  body.appendChild(summary);
+
+  const fileList = document.createElement("div");
+  fileList.className = "ps-v2-export-files";
+  const kindLabels = {
+    workflow: t("sharePackWorkflowFile", "工作流 JSON"),
+    psapi: t("sharePackPsapiFile", "插件 .psapi"),
+  };
+  const kindIcons = { workflow: "▤", psapi: "◇" };
+  (preview.files || [])
+    .filter((file) => file.kind === "workflow" || file.kind === "psapi")
+    .forEach((file) => {
+      const row = document.createElement("div");
+      row.className = "ps-v2-export-file";
+      const icon = document.createElement("span");
+      icon.className = "ps-v2-export-file-icon";
+      icon.textContent = kindIcons[file.kind] || "•";
+      const main = document.createElement("span");
+      main.className = "ps-v2-export-file-main";
+      const label = document.createElement("span");
+      label.className = "ps-v2-export-file-name";
+      label.textContent = `${kindLabels[file.kind] || file.kind}：${file.name}`;
+      main.appendChild(label);
+      const size = document.createElement("span");
+      size.className = "ps-v2-export-file-size";
+      size.textContent = formatLogSize(file.size);
+      row.append(icon, main, size);
+      fileList.appendChild(row);
+    });
+  body.appendChild(fileList);
+
+  function selectedReferenceList() {
+    const seen = new Set();
+    const result = [];
+    presetEntries.forEach((entry) => {
+      if (!selectedPresets.has(entry.name)) return;
+      (entry.references || []).forEach((item) => {
+        if (seen.has(item.relative)) return;
+        seen.add(item.relative);
+        result.push(item);
+      });
+    });
+    return result;
+  }
+
+  function currentFileName() {
+    const count = selectedPresets.size;
+    return `${fileNameBase}${count ? `-${count}个预设` : ""}.psctpack`;
+  }
+
+  function refreshSelection() {
+    const references = selectedReferenceList();
+    fileName.textContent = `${t("sharePackFileName", "文件名")}：${currentFileName()}`;
+    summary.textContent = t(
+      "sharePackSummary",
+      "包含 {workflows} 个工作流 · 已选 {presets} 个预设 · {references} 张参考图",
+      {
+        workflows: 1,
+        presets: selectedPresets.size,
+        references: references.length,
+      }
+    );
+    if (selectAll) {
+      selectAll.checked = presetEntries.length > 0 && selectedPresets.size === presetEntries.length;
+      selectAll.indeterminate = selectedPresets.size > 0 && selectedPresets.size < presetEntries.length;
+    }
+    if (selectedCount) {
+      selectedCount.textContent = t(
+        "sharePackSelected",
+        "已选 {selected}/{total}",
+        { selected: selectedPresets.size, total: presetEntries.length }
+      );
+    }
+  }
+
+  let selectAll = null;
+  let selectedCount = null;
+  if (presetEntries.length) {
+    const presetsSection = document.createElement("div");
+    presetsSection.className = "ps-v2-export-presets";
+    const presetsHead = document.createElement("div");
+    presetsHead.className = "ps-v2-export-presets-head";
+    const allLabel = document.createElement("label");
+    allLabel.className = "ps-v2-export-check";
+    selectAll = document.createElement("input");
+    selectAll.type = "checkbox";
+    selectAll.checked = true;
+    const allText = document.createElement("span");
+    allText.textContent = t("sharePackSelectAll", "全选");
+    allLabel.append(selectAll, allText);
+    selectedCount = document.createElement("span");
+    selectedCount.className = "ps-v2-muted";
+    presetsHead.append(allLabel, selectedCount);
+    presetsSection.appendChild(presetsHead);
+
+    const list = document.createElement("div");
+    list.className = "ps-v2-export-preset-list";
+    const checkboxes = [];
+    presetEntries.forEach((entry) => {
+      const row = document.createElement("label");
+      row.className = "ps-v2-export-preset";
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = true;
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) selectedPresets.add(entry.name);
+        else selectedPresets.delete(entry.name);
+        refreshSelection();
+      });
+      checkboxes.push(checkbox);
+      const main = document.createElement("span");
+      main.className = "ps-v2-export-preset-main";
+      const name = document.createElement("span");
+      name.className = "ps-v2-export-preset-name";
+      name.textContent = entry.name;
+      name.title = entry.name;
+      main.appendChild(name);
+      const refs = document.createElement("span");
+      refs.className = "ps-v2-export-preset-refs";
+      if (Array.isArray(entry.references) && entry.references.length) {
+        entry.references.forEach((item) => {
+          const image = document.createElement("img");
+          image.src = item.thumb;
+          image.alt = item.name;
+          image.title = item.name;
+          image.loading = "lazy";
+          image.className = "ps-v2-export-preset-ref";
+          refs.appendChild(image);
+        });
+      } else {
+        const empty = document.createElement("span");
+        empty.className = "ps-v2-export-preset-no-refs";
+        empty.textContent = t("sharePackNoReferences", "无参考图");
+        refs.appendChild(empty);
+      }
+      row.append(checkbox, main, refs);
+      list.appendChild(row);
+    });
+    presetsSection.appendChild(list);
+    body.appendChild(presetsSection);
+
+    selectAll.addEventListener("change", () => {
+      if (selectAll.checked) {
+        presetEntries.forEach((entry) => selectedPresets.add(entry.name));
+      } else {
+        selectedPresets.clear();
+      }
+      checkboxes.forEach((checkbox) => {
+        checkbox.checked = selectAll.checked;
+      });
+      refreshSelection();
+    });
+  }
+
+  refreshSelection();
+
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "ps-v2-btn";
+  cancel.textContent = t("cancel", "取消");
+  const exportButton = document.createElement("button");
+  exportButton.type = "button";
+  exportButton.className = "ps-v2-btn ps-v2-btn-primary";
+  exportButton.textContent = t("export", "导出");
+  footer.append(cancel, exportButton);
+
+  let closed = false;
+  const closeDialog = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener("keydown", onKeyDown);
+    overlay.remove();
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") closeDialog();
+  };
+  close.addEventListener("click", closeDialog);
+  cancel.addEventListener("click", closeDialog);
+  overlay.addEventListener("mousedown", (event) => {
+    if (event.target === overlay) closeDialog();
+  });
+  document.addEventListener("keydown", onKeyDown);
+
+  exportButton.addEventListener("click", async () => {
+    exportButton.disabled = true;
+    exportButton.textContent = t("sharePackExporting", "正在生成分享包…");
+    try {
+      const response = await fetch(`${API}/share/export/download`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          category: preview.workflow.category,
+          name: preview.workflow.name,
+          presets: [...selectedPresets],
+        }),
+      });
+      if (!response.ok) {
+        let detail = "";
+        try {
+          const payload = await response.json();
+          detail = payload.message || payload.error || "";
+        } catch (error) {
+          /* ignore */
+        }
+        throw new Error(detail || `${response.status} ${response.statusText}`);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = currentFileName();
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      closeDialog();
+      showFrontendToast("success", t("sharePackExported", "已生成分享包，正在开始下载"));
+    } catch (error) {
+      exportButton.disabled = false;
+      exportButton.textContent = t("export", "导出");
+      showFrontendToast(
+        "error",
+        t("sharePackExportFailed", "导出失败：{error}", { error: String(error?.message || error) })
+      );
+    }
+  });
+}
+
+async function exportSharePack(category, name) {
+  let preview;
+  try {
+    preview = await request("/share/export/preview", {
+      method: "POST",
+      body: JSON.stringify({ category, name }),
+    });
+  } catch (error) {
+    showFrontendToast(
+      "error",
+      t("sharePackPreviewFailed", "无法读取分享包内容：{error}", { error: String(error?.message || error) })
+    );
+    return;
+  }
+  openShareExportDialog(preview);
+}
+
+function shareImportNormalize(value) {
+  return String(value || "").normalize("NFC").toLowerCase();
+}
+
+function shareImportNameCheck(value, category) {
+  const raw = String(value ?? "");
+  if (!raw) return { ok: false, message: t("importNameEmpty", "名称不能为空") };
+  if (raw !== raw.trim()) {
+    return { ok: false, message: t("importNameSpace", "名称不能以空格开头或结尾") };
+  }
+  if ([...raw].length > 64) {
+    return { ok: false, message: t("importNameTooLong", "名称不能超过 64 个字符") };
+  }
+  if (/[\\/:*?"<>|\x00-\x1f\x7f]/.test(raw)) {
+    return { ok: false, message: t("importNameIllegal", '名称不能包含 \\ / : * ? " < > |') };
+  }
+  if (raw.startsWith(".") || raw.endsWith(".")) {
+    return { ok: false, message: t("importNameDot", "名称不能以点开头或结尾") };
+  }
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(raw)) {
+    return { ok: false, message: t("importNameReserved", "名称不能使用系统保留名") };
+  }
+  const normalized = shareImportNormalize(raw);
+  const existing = (state.categories.find((item) => item.name === category)?.workflows || [])
+    .map((workflow) => shareImportNormalize(workflow.name));
+  if (existing.includes(normalized)) {
+    return { ok: false, message: t("importNameExists", "名称已存在，请修改") };
+  }
+  return { ok: true, message: t("importNameOk", "名称可用") };
+}
+
+function openShareImportDialog() {
+  const { overlay, body, footer, close } = createDialogFrame({
+    id: "psct-import-share-dialog",
+    title: t("importSharePack", "导入 PSCT 分享包"),
+    panelStyle: "width:min(660px,95vw);",
+    bodyStyle: "max-height:min(74vh,680px);overflow:auto;padding:16px 18px 15px;gap:12px;",
+    footerStyle: "padding:0 18px 16px;",
+  });
+  document.body.appendChild(overlay);
+
+  let preview = null;
+  let importId = "";
+  let uploading = false;
+  let importing = false;
+  let closed = false;
+  let selectedPresets = new Set();
+  let nameInput = null;
+  let nameHint = null;
+  let categorySelect = null;
+  let selectAll = null;
+  let selectedCount = null;
+  let missingBox = null;
+  let missingText = null;
+  let importButton = null;
+  let status = null;
+  let details = null;
+  let dropZone = null;
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = ".psctpack,application/zip";
+  fileInput.hidden = true;
+  document.body.appendChild(fileInput);
+
+  function disposeSession() {
+    const token = importId;
+    importId = "";
+    if (token) {
+      fetch(`${API}/share/import/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ importId: token }),
+      }).catch(() => {});
+    }
+  }
+
+  function updateImportState() {
+    if (!preview) {
+      if (importButton) importButton.disabled = true;
+      return;
+    }
+    const nameResult = shareImportNameCheck(nameInput?.value || "", categorySelect?.value || state.category);
+    if (nameHint) {
+      nameHint.textContent = nameResult.message;
+      nameHint.className = `ps-v2-import-hint ${nameResult.ok ? "is-ok" : "is-error"}`;
+    }
+    const missing = [];
+    (preview.presetEntries || []).forEach((entry) => {
+      if (!selectedPresets.has(entry.name)) return;
+      (entry.references || []).forEach((ref) => {
+        if (!ref.exists) missing.push({ preset: entry.name, file: ref.name });
+      });
+    });
+    if (missingBox && missingText) {
+      missingBox.hidden = !missing.length;
+      missingText.innerHTML = "";
+      if (missing.length) {
+        const title = document.createElement("div");
+        title.className = "ps-v2-import-missing-title";
+        title.textContent = t("importMissingTitle", "无法导入：所选预设缺少参考图");
+        missingText.appendChild(title);
+        missing.slice(0, 8).forEach((item) => {
+          const line = document.createElement("div");
+          line.textContent = t("importMissingLine", "预设「{preset}」缺少参考图：{file}", {
+            preset: item.preset,
+            file: item.file,
+          });
+          missingText.appendChild(line);
+        });
+        if (missing.length > 8) {
+          const more = document.createElement("div");
+          more.textContent = t("importMissingMore", "还有 {count} 张缺失图片", {
+            count: missing.length - 8,
+          });
+          missingText.appendChild(more);
+        }
+        const hint = document.createElement("div");
+        hint.className = "ps-v2-import-missing-hint";
+        hint.textContent = t("importMissingHint", "请让分享者重新打包，或取消勾选缺少参考图的预设。");
+        missingText.appendChild(hint);
+      }
+    }
+    if (importButton) {
+      importButton.disabled = uploading || importing || !nameResult.ok || missing.length > 0;
+      importButton.title = missing.length
+        ? t("importMissingTitle", "无法导入：所选预设缺少参考图")
+        : "";
+    }
+  }
+
+  function buildDetails() {
+    details.innerHTML = "";
+    details.hidden = false;
+    selectedPresets = new Set((preview.presetEntries || []).map((entry) => entry.name));
+
+    const source = document.createElement("div");
+    source.className = "ps-v2-import-source";
+    source.textContent = t(
+      "importSourceSummary",
+      "{file} · 1 个工作流 · {presets} 个预设 · {references} 张参考图",
+      {
+        file: preview.sourceName || "PSCT 分享包",
+        presets: preview.counts?.presets || 0,
+        references: preview.counts?.references || 0,
+      }
+    );
+    details.appendChild(source);
+
+    const nameLabel = document.createElement("div");
+    nameLabel.className = "ps-v2-import-label";
+    nameLabel.textContent = t("importWorkflowName", "工作流名称");
+    nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "ps-v2-import-input";
+    nameInput.value = preview.workflowName || "";
+    nameInput.maxLength = 64;
+    nameHint = document.createElement("div");
+    nameHint.className = "ps-v2-import-hint";
+    const nameField = document.createElement("div");
+    nameField.className = "ps-v2-import-field";
+    nameField.append(nameLabel, nameInput, nameHint);
+    details.appendChild(nameField);
+
+    const categoryLabel = document.createElement("div");
+    categoryLabel.className = "ps-v2-import-label";
+    categoryLabel.textContent = t("importCategory", "导入到分组");
+    categorySelect = document.createElement("select");
+    categorySelect.className = "ps-v2-import-select";
+    const categories = (state.categories || []).map((item) => item.name);
+    const defaultCategory = categories.includes(state.category) ? state.category : categories[0] || "默认";
+    categories.forEach((category) => {
+      const option = document.createElement("option");
+      option.value = category;
+      option.textContent = categoryDisplayName(category);
+      if (category === defaultCategory) option.selected = true;
+      categorySelect.appendChild(option);
+    });
+    const categoryField = document.createElement("div");
+    categoryField.className = "ps-v2-import-field";
+    categoryField.append(categoryLabel, categorySelect);
+    details.appendChild(categoryField);
+
+    const presets = Array.isArray(preview.presetEntries) ? preview.presetEntries : [];
+    if (presets.length) {
+      const presetsHead = document.createElement("div");
+      presetsHead.className = "ps-v2-import-presets-head";
+      const allLabel = document.createElement("label");
+      allLabel.className = "ps-v2-import-check";
+      selectAll = document.createElement("input");
+      selectAll.type = "checkbox";
+      selectAll.checked = true;
+      const allText = document.createElement("span");
+      allText.textContent = t("importSelectAll", "全选");
+      allLabel.append(selectAll, allText);
+      selectedCount = document.createElement("span");
+      selectedCount.className = "ps-v2-muted";
+      presetsHead.append(allLabel, selectedCount);
+      const presetsSection = document.createElement("div");
+      presetsSection.className = "ps-v2-import-presets";
+      presetsSection.appendChild(presetsHead);
+
+      const list = document.createElement("div");
+      list.className = "ps-v2-import-preset-list";
+      const checkboxes = [];
+      presets.forEach((entry) => {
+        const row = document.createElement("label");
+        row.className = "ps-v2-import-preset";
+        const checkbox = document.createElement("input");
+        checkbox.type = "checkbox";
+        checkbox.checked = true;
+        checkbox.addEventListener("change", () => {
+          if (checkbox.checked) selectedPresets.add(entry.name);
+          else selectedPresets.delete(entry.name);
+          updateImportState();
+        });
+        checkboxes.push(checkbox);
+        const main = document.createElement("span");
+        main.className = "ps-v2-import-preset-main";
+        const name = document.createElement("span");
+        name.className = "ps-v2-import-preset-name";
+        name.textContent = entry.name;
+        name.title = entry.name;
+        main.appendChild(name);
+        const refs = document.createElement("span");
+        refs.className = "ps-v2-import-preset-refs";
+        if (Array.isArray(entry.references) && entry.references.length) {
+          entry.references.forEach((ref) => {
+            if (ref.exists && ref.thumb) {
+              const image = document.createElement("img");
+              image.src = ref.thumb;
+              image.alt = ref.name;
+              image.title = ref.name;
+              image.loading = "lazy";
+              image.className = "ps-v2-import-preset-ref";
+              refs.appendChild(image);
+            } else {
+              const missing = document.createElement("span");
+              missing.className = "ps-v2-import-preset-missing";
+              missing.title = ref.name;
+              missing.textContent = "!";
+              refs.appendChild(missing);
+            }
+          });
+        } else {
+          const empty = document.createElement("span");
+          empty.className = "ps-v2-import-preset-no-refs";
+          empty.textContent = t("importNoReferences", "无参考图");
+          refs.appendChild(empty);
+        }
+        row.append(checkbox, main, refs);
+        list.appendChild(row);
+      });
+      presetsSection.appendChild(list);
+      details.appendChild(presetsSection);
+
+      selectAll.addEventListener("change", () => {
+        if (selectAll.checked) presets.forEach((entry) => selectedPresets.add(entry.name));
+        else selectedPresets.clear();
+        checkboxes.forEach((checkbox) => {
+          checkbox.checked = selectAll.checked;
+        });
+        updateImportState();
+      });
+
+      const updateSelectedCount = () => {
+        if (selectedCount) {
+          selectedCount.textContent = t("importSelected", "已选 {selected}/{total}", {
+            selected: selectedPresets.size,
+            total: presets.length,
+          });
+        }
+        if (selectAll) {
+          selectAll.checked = presets.length > 0 && selectedPresets.size === presets.length;
+          selectAll.indeterminate = selectedPresets.size > 0 && selectedPresets.size < presets.length;
+        }
+      };
+      const originalUpdate = updateImportState;
+      // Keep the count in sync with checkbox changes and select-all.
+      const refreshAll = () => {
+        updateSelectedCount();
+        originalUpdate();
+      };
+      checkboxes.forEach((checkbox) => checkbox.addEventListener("change", refreshAll));
+      selectAll.addEventListener("change", refreshAll);
+      refreshAll();
+    }
+
+    missingBox = document.createElement("div");
+    missingBox.className = "ps-v2-import-missing";
+    missingText = document.createElement("div");
+    missingBox.appendChild(missingText);
+    missingBox.hidden = true;
+    details.appendChild(missingBox);
+
+    const warning = document.createElement("div");
+    warning.className = "ps-v2-import-warning";
+    warning.textContent = t(
+      "importRunFirst",
+      "导入后请先在 ComfyUI 中完整运行通过后保存，再到 Photoshop 插件端使用。"
+    );
+    details.appendChild(warning);
+
+    nameInput.addEventListener("input", updateImportState);
+    categorySelect.addEventListener("change", updateImportState);
+    updateImportState();
+  }
+
+  async function loadFile(file) {
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".psctpack")) {
+      status.textContent = t("importInvalidFile", "请选择 .psctpack 文件");
+      status.className = "ps-v2-import-status is-error";
+      return;
+    }
+    disposeSession();
+    preview = null;
+    importing = false;
+    uploading = true;
+    details.hidden = true;
+    details.innerHTML = "";
+    if (importButton) {
+      importButton.disabled = true;
+      importButton.textContent = t("importButton", "导入");
+    }
+    status.textContent = t("importParsing", "正在读取分享包…");
+    status.className = "ps-v2-import-status";
+    dropZone.classList.add("is-loading");
+    const form = new FormData();
+    form.append("file", file, file.name);
+    try {
+      const response = await fetch(`${API}/share/import/preview`, {
+        method: "POST",
+        body: form,
+      });
+      let payload = null;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        throw new Error(`${response.status} ${response.statusText}`);
+      }
+      if (!response.ok || payload?.ok === false) {
+        throw new Error(payload?.message || `${response.status} ${response.statusText}`);
+      }
+      preview = payload;
+      importId = payload.importId;
+      status.textContent = t("importReady", "分享包读取完成");
+      status.className = "ps-v2-import-status is-ok";
+      buildDetails();
+    } catch (error) {
+      status.textContent = t("importFailed", "读取分享包失败：{error}", {
+        error: String(error?.message || error),
+      });
+      status.className = "ps-v2-import-status is-error";
+      details.hidden = true;
+    } finally {
+      uploading = false;
+      dropZone.classList.remove("is-loading");
+      updateImportState();
+    }
+  }
+
+  dropZone = h(
+    "div",
+    {
+      class: "ps-v2-import-drop",
+      role: "button",
+      tabindex: "0",
+      onclick: () => fileInput.click(),
+      onkeydown: (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          fileInput.click();
+        }
+      },
+      ondragover: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        dropZone.classList.add("is-dragover");
+      },
+      ondragleave: () => dropZone.classList.remove("is-dragover"),
+      ondrop: (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        dropZone.classList.remove("is-dragover");
+        const file = event.dataTransfer?.files?.[0];
+        if (file) loadFile(file);
+      },
+    },
+    [
+      h("div", { class: "ps-v2-import-drop-icon", "aria-hidden": "true" }, "⇩"),
+      h("div", { class: "ps-v2-import-drop-title" }, t("importChooseFile", "拖入 .psctpack 文件，或点击选择文件")),
+      h("div", { class: "ps-v2-import-drop-sub" }, t("importDropHint", "PSCT Share Pack")),
+    ]
+  );
+  body.appendChild(dropZone);
+  status = document.createElement("div");
+  status.className = "ps-v2-import-status";
+  body.appendChild(status);
+  details = document.createElement("div");
+  details.className = "ps-v2-import-details";
+  details.hidden = true;
+  body.appendChild(details);
+  document.body.appendChild(fileInput);
+
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    if (file) loadFile(file);
+  });
+
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "ps-v2-btn";
+  cancel.textContent = t("cancel", "取消");
+  importButton = document.createElement("button");
+  importButton.type = "button";
+  importButton.className = "ps-v2-btn ps-v2-btn-primary";
+  importButton.textContent = t("importButton", "导入");
+  importButton.disabled = true;
+  footer.append(cancel, importButton);
+  updateImportState();
+
+  const closeDialog = () => {
+    if (closed) return;
+    closed = true;
+    document.removeEventListener("keydown", onKeyDown);
+    if (!importing) disposeSession();
+    fileInput.remove();
+    overlay.remove();
+  };
+  const onKeyDown = (event) => {
+    if (event.key === "Escape") closeDialog();
+  };
+  close.addEventListener("click", closeDialog);
+  cancel.addEventListener("click", closeDialog);
+  overlay.addEventListener("mousedown", (event) => {
+    if (event.target === overlay) closeDialog();
+  });
+  document.addEventListener("keydown", onKeyDown);
+
+  importButton.addEventListener("click", async () => {
+    if (!preview || importing) return;
+    let applied = false;
+    const nameResult = shareImportNameCheck(nameInput.value, categorySelect.value);
+    if (!nameResult.ok) {
+      updateImportState();
+      nameInput.focus();
+      return;
+    }
+    importing = true;
+    importButton.disabled = true;
+    importButton.textContent = t("importing", "正在导入…");
+    const payload = {
+      importId,
+      category: categorySelect.value,
+      name: nameInput.value,
+      presets: [...selectedPresets],
+    };
+    try {
+      const response = await fetch(`${API}/share/import/apply`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok === false) {
+        if (result?.code === "missing_reference" && result.detail?.missing) {
+          updateImportState();
+        }
+        throw new Error(result?.message || `${response.status} ${response.statusText}`);
+      }
+      importId = "";
+      applied = true;
+      closeDialog();
+      showFrontendToast(
+        "success",
+        t("importedSharePack", "已导入 PSCT 分享包", {
+          presets: result.presets?.length || 0,
+        })
+      );
+      await refresh(true);
+      state.category = result.category;
+      await refreshWorkflowTreeOnly();
+      renderPanel();
+      try {
+        await openPluginWorkflow(result.category, result.name);
+      } catch (error) {
+        panelLog("warn", "导入后打开工作流失败", { error: String(error?.message || error) });
+      }
+    } catch (error) {
+      if (applied) {
+        panelLog("warn", "导入成功后刷新工作流列表失败", { error: String(error?.message || error) });
+        return;
+      }
+      importing = false;
+      importButton.disabled = false;
+      importButton.textContent = t("importButton", "导入");
+      showFrontendToast(
+        "error",
+        t("importApplyFailed", "导入失败：{error}", {
+          error: String(error?.message || error),
+        })
+      );
+    }
+  });
 }
 
 /** 按插入位置重排工作流（drop 时用） */

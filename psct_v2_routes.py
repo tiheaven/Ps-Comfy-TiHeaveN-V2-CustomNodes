@@ -4,13 +4,19 @@
 文件级读写删移交给 ComfyUI 原生的 /userdata；这里只实现目录级与编排级能力。
 """
 
+import base64
 import functools
 import hashlib
+import io
 import json
 import os
 import re
+import secrets
 import shutil
 import time
+import unicodedata
+import zipfile
+from urllib.parse import quote, unquote
 
 from aiohttp import web
 
@@ -1165,6 +1171,770 @@ def _input_directory():
     return os.path.join(folder_paths.base_path, "input")
 
 
+SHARE_IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+
+
+def _share_reference(value):
+    """Resolve a preset reference without copying or creating anything."""
+    marker = "Ps-Comfy-TiHeaveN-V2"
+    raw = re.sub(r"\s*\[(?:input|output|temp)\]\s*$", "", str(value or ""), flags=re.IGNORECASE)
+    raw = raw.replace("\\", "/").strip().lstrip("/")
+    if raw.startswith(marker + "/"):
+        rel = raw[len(marker) + 1:]
+    elif raw.startswith(marker):
+        rel = raw[len(marker):].lstrip("/")
+    else:
+        rel = raw
+    parts = [part for part in rel.split("/") if part]
+    if not parts or any(part in (".", "..") for part in parts):
+        return None
+    if parts[0] == "temp":
+        return None
+    if parts[0] not in ("reference", "favorite") and len(parts) != 1:
+        return None
+    if not parts[-1].lower().endswith(SHARE_IMAGE_EXTENSIONS):
+        return None
+
+    root = os.path.abspath(os.path.join(_input_directory(), marker))
+    source = os.path.abspath(os.path.join(root, *parts))
+    try:
+        if os.path.commonpath([root, source]) != root or not os.path.isfile(source):
+            return None
+    except ValueError:
+        return None
+    relative = os.path.relpath(source, root).replace("\\", "/")
+    return {
+        "source": source,
+        "relative": f"{marker}/{relative}",
+        "name": os.path.basename(source),
+        "size": os.path.getsize(source),
+    }
+
+
+def _share_preset_references(payload):
+    raw_refs = payload.get("references") if isinstance(payload, dict) else None
+    if not isinstance(raw_refs, dict):
+        return []
+    result = {}
+    for value in raw_refs.values():
+        resolved = _share_reference(value)
+        if resolved:
+            result[resolved["source"]] = resolved
+    return list(result.values())
+
+
+def _share_export_filename(base_name, preset_count):
+    suffix = f"-{preset_count}个预设" if preset_count else ""
+    return f"{base_name}{suffix}.psctpack"
+
+
+def _share_export_context(category, name, selected_presets=None):
+    category = paths.sanitize_category(category)
+    name = paths.sanitize_name(name)
+    files = _workflow_paths(category, name)
+    if not os.path.isfile(files["ui"]) or not os.path.isfile(files["api"]):
+        raise meta_mod.ApiError(
+            409,
+            "workflow_incomplete",
+            "工作流缺少 UI JSON 或 .psapi，无法导出分享包",
+        )
+
+    try:
+        meta, _prompt = meta_mod.read_psapi(files["api"])
+    except Exception as error:
+        raise meta_mod.ApiError(422, "invalid_psapi", f"读取 .psapi 失败：{error}")
+
+    workflow_meta = meta.get("workflow") or {}
+    display_name = str(workflow_meta.get("displayName") or workflow_meta.get("name") or name).strip() or name
+    key = str(meta.get("key") or "").strip()
+    preset_file = None
+    all_presets = {}
+    if key and presets_mod.valid_key(key):
+        try:
+            candidate = presets_mod.preset_path(key)
+        except ValueError:
+            candidate = None
+        if candidate and os.path.isfile(candidate):
+            preset_file = candidate
+            all_presets = presets_mod.load(key)
+
+    if selected_presets is None:
+        selected_names = sorted(all_presets)
+    elif isinstance(selected_presets, list):
+        selected_names = []
+        for raw_name in selected_presets:
+            preset_name = str(raw_name)
+            if preset_name and preset_name not in selected_names:
+                selected_names.append(preset_name)
+        missing = [preset_name for preset_name in selected_names if preset_name not in all_presets]
+        if missing:
+            raise meta_mod.ApiError(400, "invalid_preset", "选择的预设不存在或已被删除")
+    else:
+        raise meta_mod.ApiError(400, "invalid_preset", "presets 必须是数组")
+
+    selected_map = {preset_name: all_presets[preset_name] for preset_name in selected_names}
+    preset_refs = {
+        preset_name: _share_preset_references(payload)
+        for preset_name, payload in all_presets.items()
+    }
+
+    references = {}
+    for preset_name in selected_names:
+        for info in preset_refs.get(preset_name, []):
+            references[info["source"]] = info
+
+    reference_list = []
+    used_names = set()
+    reference_by_source = {}
+    for source, info in sorted(references.items(), key=lambda item: item[1]["relative"].lower()):
+        target_name = info["name"]
+        if target_name.lower() in used_names:
+            stem, ext = os.path.splitext(target_name)
+            digest = hashlib.sha256(source.encode("utf-8", errors="replace")).hexdigest()[:8]
+            target_name = f"{stem}__{digest}{ext}"
+        used_names.add(target_name.lower())
+        item = {
+            "name": info["name"],
+            "relative": info["relative"],
+            "archiveName": target_name,
+            "source": info["source"],
+            "size": info["size"],
+            "thumb": f"{PREFIX}/thumb/{quote(info['relative'], safe='/')}",
+        }
+        reference_list.append(item)
+        reference_by_source[source] = item
+
+    preset_entries = []
+    for preset_name in sorted(all_presets):
+        entries = []
+        for info in preset_refs.get(preset_name, []):
+            item = reference_by_source.get(info["source"])
+            if item:
+                entries.append(
+                    {
+                        "name": item["name"],
+                        "relative": item["relative"],
+                        "archiveName": item["archiveName"],
+                        "size": item["size"],
+                        "thumb": item["thumb"],
+                    }
+                )
+        preset_entries.append({"name": preset_name, "references": entries})
+
+    workflow_archive = f"workflows/{paths.ROOT_NAME}/{category}/{name}.json"
+    api_archive = f"workflows/{paths.ROOT_NAME}/{category}/{paths.API_PREFIX}{name}{paths.API_SUFFIX}"
+    archive = {
+        workflow_archive: files["ui"],
+        api_archive: files["api"],
+    }
+    preset_bytes = None
+    if preset_file and selected_names:
+        preset_document = {
+            "version": 1,
+            "key": key,
+            "presets": selected_map,
+        }
+        preset_bytes = (json.dumps(preset_document, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+        archive[f"presets/{key}.json"] = preset_bytes
+    for item in reference_list:
+        archive[f"favorite/{item['archiveName']}"] = item["source"]
+
+    manifest = {
+        "format": "psct-share",
+        "formatVersion": 1,
+        "appVersion": node_version(),
+        "createdAt": paths.timestamp_iso(time.time()),
+        "workflows": [
+            {
+                "category": category,
+                "name": name,
+                "displayName": display_name,
+                "key": key,
+            }
+        ],
+        "presets": [f"{key}.json"] if preset_bytes else [],
+        "presetNames": selected_names,
+        "assets": [item["archiveName"] for item in reference_list],
+    }
+
+    files_preview = [
+        {
+            "kind": "workflow",
+            "name": f"{name}.json",
+            "archive": workflow_archive,
+            "size": os.path.getsize(files["ui"]),
+        },
+        {
+            "kind": "psapi",
+            "name": f"{paths.API_PREFIX}{name}{paths.API_SUFFIX}",
+            "archive": api_archive,
+            "size": os.path.getsize(files["api"]),
+        },
+    ]
+    if preset_file:
+        files_preview.append(
+            {
+                "kind": "preset",
+                "name": f"{key}.json",
+                "archive": f"presets/{key}.json",
+                "size": os.path.getsize(preset_file),
+                "presets": sorted(all_presets),
+            }
+        )
+
+    base_name = re.sub(r"\.psctpack$", "", display_name, flags=re.IGNORECASE).strip() or name
+    base_name = paths.sanitize_name(base_name, "PSCT分享包")
+    return {
+        "category": category,
+        "name": name,
+        "displayName": display_name,
+        "key": key,
+        "fileNameBase": base_name,
+        "fileName": _share_export_filename(base_name, len(selected_names)),
+        "presets": sorted(all_presets),
+        "presetEntries": preset_entries,
+        "selectedPresets": selected_names,
+        "references": reference_list,
+        "files": files_preview,
+        "archive": archive,
+        "manifest": manifest,
+    }
+
+
+@_endpoint
+async def handle_share_export_preview(request):
+    body = await _json_body(request)
+    context = _share_export_context(body.get("category"), body.get("name"))
+    return _ok(
+        formatVersion=1,
+        fileName=context["fileName"],
+        fileNameBase=context["fileNameBase"],
+        workflow={
+            "category": context["category"],
+            "name": context["name"],
+            "displayName": context["displayName"],
+            "key": context["key"],
+        },
+        counts={
+            "workflows": 1,
+            "presets": len(context["presets"]),
+            "references": len(context["references"]),
+        },
+        presets=context["presets"],
+        presetEntries=context["presetEntries"],
+        files=context["files"],
+        references=[
+            {key: value for key, value in item.items() if key != "source"}
+            for item in context["references"]
+        ],
+    )
+
+
+@_endpoint
+async def handle_share_export_download(request):
+    body = await _json_body(request)
+    selected_presets = body.get("presets")
+    context = _share_export_context(body.get("category"), body.get("name"), selected_presets)
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(
+            "manifest.json",
+            json.dumps(context["manifest"], ensure_ascii=False, indent=2) + "\n",
+        )
+        for archive_name, source in context["archive"].items():
+            if isinstance(source, (bytes, bytearray)):
+                archive.writestr(archive_name, bytes(source))
+            else:
+                with open(source, "rb") as handle:
+                    archive.writestr(archive_name, handle.read())
+    payload = buffer.getvalue()
+    _log(
+        "info",
+        "导出 PSCT 分享包",
+        category=context["category"],
+        name=context["name"],
+        bytes=len(payload),
+        references=len(context["references"]),
+    )
+    return web.Response(
+        body=payload,
+        content_type="application/zip",
+        headers={
+            "Content-Disposition": f"attachment; filename*=UTF-8''{quote(context['fileName'])}",
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+SHARE_IMPORT_MAX_BYTES = 100 * 1024 * 1024
+SHARE_IMPORT_MAX_TOTAL = 300 * 1024 * 1024
+SHARE_IMPORT_MAX_FILES = 200
+SHARE_IMPORT_TTL = 1800
+SHARE_IMPORT_TOKEN_RE = re.compile(r"^[a-f0-9]{32}$")
+SHARE_IMPORT_IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp")
+SHARE_IMPORT_ALLOWED_EXTS = (".json", ".psapi") + SHARE_IMPORT_IMAGE_EXTS
+
+
+def _share_import_root(create=False):
+    root = os.path.join(
+        paths.user_directory(), "default", presets_mod.DIR_NAME, "share-imports"
+    )
+    if create:
+        os.makedirs(root, exist_ok=True)
+    return root
+
+
+def _share_import_cleanup():
+    root = _share_import_root(create=False)
+    if not os.path.isdir(root):
+        return
+    cutoff = time.time() - SHARE_IMPORT_TTL
+    for entry in os.scandir(root):
+        if not entry.is_dir():
+            continue
+        try:
+            if entry.stat().st_mtime < cutoff:
+                shutil.rmtree(entry.path, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _share_import_session(token):
+    token = str(token or "")
+    if not SHARE_IMPORT_TOKEN_RE.fullmatch(token):
+        raise meta_mod.ApiError(400, "invalid_import_id", "导入会话无效")
+    session = os.path.abspath(os.path.join(_share_import_root(create=False), token))
+    root = os.path.abspath(_share_import_root(create=False))
+    try:
+        if os.path.commonpath([root, session]) != root or not os.path.isdir(session):
+            raise meta_mod.ApiError(404, "import_not_found", "导入会话不存在或已过期")
+    except ValueError:
+        raise meta_mod.ApiError(404, "import_not_found", "导入会话不存在或已过期")
+    return session
+
+
+def _share_import_asset_name(value):
+    marker = paths.ROOT_NAME
+    raw = re.sub(r"\s*\[(?:input|output|temp)\]\s*$", "", str(value or ""), flags=re.IGNORECASE)
+    raw = raw.replace("\\", "/").strip().lstrip("/")
+    if raw.startswith(marker + "/"):
+        raw = raw[len(marker) + 1:]
+    elif raw.startswith(marker):
+        raw = raw[len(marker):].lstrip("/")
+    parts = [part for part in raw.split("/") if part]
+    if not parts or any(part in (".", "..") for part in parts):
+        return ""
+    name = os.path.basename(parts[-1])
+    if not name.lower().endswith(SHARE_IMPORT_IMAGE_EXTS):
+        return ""
+    return name
+
+
+def _share_import_extract(package_path, target_dir):
+    os.makedirs(target_dir, exist_ok=True)
+    total = 0
+    try:
+        archive = zipfile.ZipFile(package_path)
+    except Exception as error:
+        raise meta_mod.ApiError(400, "invalid_share_pack", f"不是有效的 ZIP 分享包：{error}")
+    with archive:
+        infos = archive.infolist()
+        if not infos or len(infos) > SHARE_IMPORT_MAX_FILES:
+            raise meta_mod.ApiError(400, "share_pack_too_many_files", "分享包文件数量超出限制")
+        for info in infos:
+            name = info.filename.replace("\\", "/")
+            if not name or name.endswith("/"):
+                continue
+            if name.startswith("/") or any(part in ("", ".", "..") for part in name.split("/")):
+                raise meta_mod.ApiError(400, "unsafe_share_path", "分享包包含不安全的路径")
+            if (info.external_attr >> 16) & 0o170000 == 0o120000:
+                raise meta_mod.ApiError(400, "unsafe_share_path", "分享包不允许符号链接")
+            suffix = os.path.splitext(name)[1].lower()
+            if suffix not in SHARE_IMPORT_ALLOWED_EXTS:
+                raise meta_mod.ApiError(400, "unsupported_share_file", f"分享包含不支持的文件：{name}")
+            total += max(0, int(info.file_size))
+            if total > SHARE_IMPORT_MAX_TOTAL:
+                raise meta_mod.ApiError(413, "share_pack_too_large", "分享包解压后体积超出限制")
+            target = os.path.abspath(os.path.join(target_dir, *name.split("/")))
+            try:
+                if os.path.commonpath([target_dir, target]) != target_dir:
+                    raise meta_mod.ApiError(400, "unsafe_share_path", "分享包路径越界")
+            except ValueError:
+                raise meta_mod.ApiError(400, "unsafe_share_path", "分享包路径越界")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            written = 0
+            with archive.open(info) as source, open(target + ".part", "wb") as handle:
+                while True:
+                    chunk = source.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > SHARE_IMPORT_MAX_TOTAL:
+                        raise meta_mod.ApiError(413, "share_pack_too_large", "分享包解压后体积超出限制")
+                    handle.write(chunk)
+            os.replace(target + ".part", target)
+
+
+def _share_import_thumbnail(path):
+    try:
+        payload = thumb.render_thumbnail(path)
+        return "data:image/jpeg;base64," + base64.b64encode(payload).decode("ascii")
+    except Exception:
+        return ""
+
+
+def _share_import_context(session_dir):
+    extracted = os.path.join(session_dir, "extracted")
+    manifest_path = os.path.join(extracted, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        raise meta_mod.ApiError(400, "invalid_share_pack", "分享包缺少 manifest.json")
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+    except Exception as error:
+        raise meta_mod.ApiError(400, "invalid_manifest", f"manifest.json 读取失败：{error}")
+    if not isinstance(manifest, dict) or manifest.get("format") != "psct-share":
+        raise meta_mod.ApiError(400, "invalid_manifest", "不是 PSCT 分享包")
+    if int(manifest.get("formatVersion") or 0) != 1:
+        raise meta_mod.ApiError(400, "unsupported_share_version", "不支持的分享包版本")
+    workflows = manifest.get("workflows")
+    if not isinstance(workflows, list) or len(workflows) != 1:
+        raise meta_mod.ApiError(400, "invalid_share_workflow", "分享包必须只包含一个工作流")
+    workflow = workflows[0] if isinstance(workflows[0], dict) else {}
+    category = paths.sanitize_category(workflow.get("category"))
+    name = paths.sanitize_name(workflow.get("name"))
+    display_name = str(workflow.get("displayName") or name).strip() or name
+
+    ui_path = os.path.join(extracted, "workflows", paths.ROOT_NAME, category, name + ".json")
+    api_path = os.path.join(extracted, "workflows", paths.ROOT_NAME, category, paths.api_filename(name))
+    if not os.path.isfile(ui_path) or not os.path.isfile(api_path):
+        raise meta_mod.ApiError(400, "share_workflow_missing", "分享包缺少工作流 JSON 或 .psapi")
+
+    try:
+        psapi, _prompt = meta_mod.read_psapi(api_path)
+    except Exception as error:
+        raise meta_mod.ApiError(400, "invalid_psapi", f"分享包中的 .psapi 无效：{error}")
+    key = str(psapi.get("key") or workflow.get("key") or "").strip()
+    preset_file = os.path.join(extracted, "presets", key + ".json") if key else ""
+    presets_raw = {}
+    if preset_file and os.path.isfile(preset_file):
+        try:
+            with open(preset_file, "r", encoding="utf-8") as handle:
+                preset_doc = json.load(handle)
+            raw = preset_doc.get("presets") if isinstance(preset_doc, dict) else None
+            if isinstance(raw, dict):
+                presets_raw = {str(name): payload for name, payload in raw.items() if isinstance(payload, dict)}
+        except Exception as error:
+            raise meta_mod.ApiError(400, "invalid_preset", f"分享包中的预设无效：{error}")
+
+    favorite_dir = os.path.join(extracted, "favorite")
+    preset_entries = []
+    for preset_name in sorted(presets_raw):
+        payload = presets_raw[preset_name]
+        raw_refs = payload.get("references") if isinstance(payload, dict) else None
+        entries = []
+        if isinstance(raw_refs, dict):
+            for value in raw_refs.values():
+                asset_name = _share_import_asset_name(value)
+                if not asset_name:
+                    raw_name = os.path.basename(str(value or "").replace("\\", "/")) or str(value or "")
+                    entries.append(
+                        {
+                            "name": raw_name,
+                            "exists": False,
+                            "size": 0,
+                            "thumb": "",
+                        }
+                    )
+                    continue
+                source = os.path.join(favorite_dir, asset_name)
+                exists = os.path.isfile(source)
+                entries.append(
+                    {
+                        "name": asset_name,
+                        "exists": exists,
+                        "size": os.path.getsize(source) if exists else 0,
+                        "thumb": _share_import_thumbnail(source) if exists else "",
+                    }
+                )
+        preset_entries.append({"name": preset_name, "references": entries})
+
+    return {
+        "manifest": manifest,
+        "category": category,
+        "name": name,
+        "displayName": display_name,
+        "key": key,
+        "ui_path": ui_path,
+        "api_path": api_path,
+        "preset_path": preset_file if preset_file and os.path.isfile(preset_file) else "",
+        "presets": presets_raw,
+        "presetEntries": preset_entries,
+        "favorite_dir": favorite_dir,
+    }
+
+
+def _share_import_existing_names(category):
+    directory = paths.safe_path(category)
+    result = set()
+    try:
+        entries = os.scandir(directory)
+    except OSError:
+        return result
+    for entry in entries:
+        if entry.is_file():
+            name = paths.parse_workflow_name(entry.name)["name"]
+            result.add(unicodedata.normalize("NFC", name).casefold())
+    return result
+
+
+def _share_import_validate_name(name, category):
+    raw = str(name or "")
+    if not raw or raw != raw.strip():
+        raise meta_mod.ApiError(400, "invalid_name", "工作流名称不能为空，且不能以空格开头或结尾")
+    if len(raw) > paths.MAX_NAME_LEN:
+        raise meta_mod.ApiError(400, "invalid_name", f"工作流名称不能超过 {paths.MAX_NAME_LEN} 个字符")
+    if re.search(r'[\\/:*?"<>|\x00-\x1f\x7f]', raw):
+        raise meta_mod.ApiError(400, "invalid_name", '工作流名称不能包含 \\ / : * ? " < > |')
+    if raw.startswith(".") or raw.endswith("."):
+        raise meta_mod.ApiError(400, "invalid_name", "工作流名称不能以点开头或结尾")
+    if raw.upper() in paths._WIN_RESERVED:
+        raise meta_mod.ApiError(400, "invalid_name", "工作流名称不能使用系统保留名")
+    normalized = unicodedata.normalize("NFC", raw).casefold()
+    if normalized in _share_import_existing_names(category):
+        raise meta_mod.ApiError(409, "workflow_exists", "工作流名称已存在，请修改名称")
+    target = _workflow_paths(category, raw)
+    if os.path.exists(target["ui"]) or os.path.exists(target["api"]):
+        raise meta_mod.ApiError(409, "workflow_exists", "工作流名称已存在，请修改名称")
+    return raw
+
+
+def _share_import_copy_reference(source, target_dir):
+    os.makedirs(target_dir, exist_ok=True)
+    original = os.path.basename(source)
+    stem, ext = os.path.splitext(original)
+    ext = ext.lower() if ext.lower() in SHARE_IMPORT_IMAGE_EXTS else ".png"
+    stem = paths.sanitize_name(stem, "image")
+    target_name = stem + ext
+    target = os.path.join(target_dir, target_name)
+    if os.path.exists(target):
+        try:
+            if os.path.getsize(source) == os.path.getsize(target):
+                with open(source, "rb") as left, open(target, "rb") as right:
+                    if hashlib.sha256(left.read()).digest() == hashlib.sha256(right.read()).digest():
+                        return target_name, target, False
+        except OSError:
+            pass
+        digest = hashlib.sha256(source.encode("utf-8", errors="replace")).hexdigest()[:8]
+        target_name = f"{stem}__{digest}{ext}"
+        target = os.path.join(target_dir, target_name)
+        counter = 2
+        while os.path.exists(target):
+            target_name = f"{stem}__{digest}_{counter}{ext}"
+            target = os.path.join(target_dir, target_name)
+            counter += 1
+    temp = target + ".part"
+    with open(source, "rb") as handle, open(temp, "wb") as out:
+        shutil.copyfileobj(handle, out)
+    os.replace(temp, target)
+    return target_name, target, True
+
+
+def _share_import_missing(selected, preset_entries):
+    missing = []
+    entries = {entry["name"]: entry for entry in preset_entries}
+    for preset_name in selected:
+        for reference in entries.get(preset_name, {}).get("references", []):
+            if not reference.get("exists"):
+                missing.append({"preset": preset_name, "file": reference.get("name") or ""})
+    return missing
+
+
+@_endpoint
+async def handle_share_import_preview(request):
+    _share_import_cleanup()
+    token = secrets.token_hex(16)
+    session_dir = os.path.join(_share_import_root(create=True), token)
+    os.makedirs(session_dir, exist_ok=False)
+    package_path = os.path.join(session_dir, "package.psctpack")
+    try:
+        reader = await request.multipart()
+        field = await reader.next()
+        while field is not None and field.name != "file":
+            await field.release()
+            field = await reader.next()
+        if field is None or not field.filename:
+            raise meta_mod.ApiError(400, "missing_file", "请选择 .psctpack 文件")
+        if not str(field.filename).lower().endswith(".psctpack"):
+            raise meta_mod.ApiError(400, "invalid_extension", "只支持 .psctpack 文件")
+        total = 0
+        with open(package_path, "wb") as handle:
+            while True:
+                chunk = await field.read_chunk(1024 * 1024)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > SHARE_IMPORT_MAX_BYTES:
+                    raise meta_mod.ApiError(413, "share_pack_too_large", "分享包超过大小限制")
+                handle.write(chunk)
+        if total <= 0:
+            raise meta_mod.ApiError(400, "empty_share_pack", "分享包为空")
+        _share_import_extract(package_path, os.path.join(session_dir, "extracted"))
+        context = _share_import_context(session_dir)
+    except Exception:
+        shutil.rmtree(session_dir, ignore_errors=True)
+        raise
+
+    references = [ref for entry in context["presetEntries"] for ref in entry["references"]]
+    return _ok(
+        importId=token,
+        sourceName=os.path.basename(str(field.filename)),
+        workflowName=context["displayName"],
+        category=context["category"],
+        key=context["key"],
+        counts={
+            "workflows": 1,
+            "presets": len(context["presetEntries"]),
+            "references": len(references),
+        },
+        presets=[entry["name"] for entry in context["presetEntries"]],
+        presetEntries=context["presetEntries"],
+    )
+
+
+@_endpoint
+async def handle_share_import_apply(request):
+    body = await _json_body(request)
+    session_dir = _share_import_session(body.get("importId"))
+    context = _share_import_context(session_dir)
+    category = paths.sanitize_category(body.get("category") or context["category"])
+    if category not in paths.list_categories():
+        raise meta_mod.ApiError(400, "invalid_category", "目标分组不存在")
+    name = _share_import_validate_name(body.get("name"), category)
+
+    selected = body.get("presets")
+    if selected is None:
+        selected = [entry["name"] for entry in context["presetEntries"]]
+    if not isinstance(selected, list):
+        raise meta_mod.ApiError(400, "invalid_preset", "presets 必须是数组")
+    selected = list(dict.fromkeys(str(item) for item in selected))
+    available = {entry["name"] for entry in context["presetEntries"]}
+    if any(item not in available for item in selected):
+        raise meta_mod.ApiError(400, "invalid_preset", "选择的预设不属于该分享包")
+    missing = _share_import_missing(selected, context["presetEntries"])
+    if missing:
+        raise meta_mod.ApiError(
+            422,
+            "missing_reference",
+            "所选预设缺少参考图，无法导入",
+            {"missing": missing},
+        )
+
+    target = _workflow_paths(category, name)
+    if os.path.exists(target["ui"]) or os.path.exists(target["api"]):
+        raise meta_mod.ApiError(409, "workflow_exists", "工作流名称已存在，请修改名称")
+
+    old_key = context["key"]
+    new_key = old_key
+    if not presets_mod.valid_key(old_key) or presets_mod.key_in_use(old_key):
+        new_key = presets_mod.ensure_key("", exclude=target["api"])
+    if presets_mod.valid_key(new_key) and os.path.exists(presets_mod.preset_path(new_key)):
+        new_key = presets_mod.ensure_key("", exclude=target["api"])
+
+    copied_refs = []
+    try:
+        with open(context["ui_path"], "r", encoding="utf-8") as handle:
+            ui_document = json.load(handle)
+        with open(context["api_path"], "r", encoding="utf-8") as handle:
+            psapi_document = json.load(handle)
+        preset_document = None
+        if selected and context["preset_path"]:
+            with open(context["preset_path"], "r", encoding="utf-8") as handle:
+                source_preset = json.load(handle)
+            source_presets = source_preset.get("presets") if isinstance(source_preset, dict) else {}
+            if not isinstance(source_presets, dict):
+                raise ValueError("preset document has no presets")
+            selected_presets = {}
+            target_favorite = os.path.join(_input_directory(), paths.ROOT_NAME, "favorite")
+            for preset_name in selected:
+                payload = source_presets.get(preset_name)
+                if not isinstance(payload, dict):
+                    raise ValueError(f"preset missing: {preset_name}")
+                copied = json.loads(json.dumps(payload, ensure_ascii=False))
+                refs = copied.get("references")
+                if isinstance(refs, dict):
+                    for node_id, value in list(refs.items()):
+                        asset_name = _share_import_asset_name(value)
+                        source = os.path.join(context["favorite_dir"], asset_name) if asset_name else ""
+                        if not asset_name or not os.path.isfile(source):
+                            raise ValueError(f"reference missing: {asset_name or value}")
+                        new_name, copied_target, created_ref = _share_import_copy_reference(source, target_favorite)
+                        if created_ref:
+                            copied_refs.append(copied_target)
+                        refs[node_id] = f"{paths.ROOT_NAME}/favorite/{new_name}"
+                selected_presets[preset_name] = copied
+            preset_document = {
+                "version": 1,
+                "key": new_key,
+                "presets": selected_presets,
+            }
+    except Exception as error:
+        for path in copied_refs:
+            try:
+                if os.path.isfile(path):
+                    os.remove(path)
+            except OSError:
+                pass
+        raise meta_mod.ApiError(422, "import_prepare_failed", f"准备导入失败：{error}")
+
+    meta = psapi_document.setdefault("meta", {})
+    meta["key"] = new_key
+    workflow_meta = meta.setdefault("workflow", {})
+    workflow_meta["displayName"] = name
+    source_meta = meta.setdefault("source", {})
+    source_meta["uiFile"] = name + ".json"
+    source_meta["uiMtime"] = time.time()
+
+    created = []
+    try:
+        paths.atomic_write_json(target["ui"], ui_document, make_backup=False)
+        created.append(target["ui"])
+        paths.atomic_write_json(target["api"], psapi_document, make_backup=False)
+        created.append(target["api"])
+        if preset_document:
+            presets_mod.preset_directory(create=True)
+            preset_target = presets_mod.preset_path(new_key)
+            paths.atomic_write_json(preset_target, preset_document, make_backup=False)
+            created.append(preset_target)
+    except Exception:
+        for path in created + copied_refs:
+            try:
+                if os.path.isfile(path):
+                    os.remove(path)
+            except OSError:
+                pass
+        raise
+
+    shutil.rmtree(session_dir, ignore_errors=True)
+    _log("info", "导入 PSCT 分享包", category=category, name=name, key=new_key, presets=len(selected))
+    notify_tree_changed("import_share")
+    return _ok(
+        category=category,
+        name=name,
+        key=new_key,
+        presets=selected,
+        renamedKey=new_key != old_key,
+    )
+
+
+@_endpoint
+async def handle_share_import_cancel(request):
+    body = await _json_body(request)
+    session_dir = _share_import_session(body.get("importId"))
+    shutil.rmtree(session_dir, ignore_errors=True)
+    return _ok(cancelled=True)
+
+
 _UPLOAD_SESSIONS = {}
 UPLOAD_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,80}$")
 UPLOAD_CHUNK_MAX = 8 * 1024 * 1024
@@ -1322,6 +2092,11 @@ ROUTES = (
     ("POST", f"{PREFIX}/mkdir", handle_mkdir),
     ("POST", f"{PREFIX}/rmdir", handle_rmdir),
     ("POST", f"{PREFIX}/export", handle_export),
+    ("POST", f"{PREFIX}/share/export/preview", handle_share_export_preview),
+    ("POST", f"{PREFIX}/share/export/download", handle_share_export_download),
+    ("POST", f"{PREFIX}/share/import/preview", handle_share_import_preview),
+    ("POST", f"{PREFIX}/share/import/apply", handle_share_import_apply),
+    ("POST", f"{PREFIX}/share/import/cancel", handle_share_import_cancel),
     ("POST", f"{PREFIX}/move", handle_move),
     ("POST", f"{PREFIX}/copy", handle_copy),
     ("POST", f"{PREFIX}/upload/chunk", handle_upload_chunk),

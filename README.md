@@ -132,6 +132,7 @@ For more information, installation, changelog, and downloads, visit the official
 - 可从 PSCT 面板快速打开工作流；PSCT 工作流在 ComfyUI 标签页名称前显示标识。
 - 外部打开的工作流设置开放参数后，可一键保存到专用目录并指定分类，插件端立即无感刷新。
 - 开放参数设置窗口和 PSCT 标识兼容 Nodes 2.0。
+- 支持导出与导入 PSCT 分享包，方便用户快速分享。
 
 ### English
 
@@ -173,6 +174,7 @@ For more information, installation, changelog, and downloads, visit the official
 - Open workflows quickly from the PSCT panel; PSCT workflows show a badge before their ComfyUI tab names.
 - After exposing parameters on a workflow opened elsewhere, save it to the dedicated directory with a category in one click; the plugin refreshes seamlessly.
 - The exposed-parameter settings window and PSCT badge support Nodes 2.0.
+- Export and import PSCT Share Packs for quick sharing.
 
 ## V1 版本 / V1 Version
 
