@@ -176,6 +176,62 @@ For more information, installation, changelog, and downloads, visit the official
 - The exposed-parameter settings window and PSCT badge support Nodes 2.0.
 - Export and import PSCT Share Packs for quick sharing.
 
+## 更新日志 / Changelog
+
+以下按版本从高到低排列。 / Releases are listed newest first.
+
+### v2.0.3 — 2026-12-08
+
+#### 中文
+
+**ComfyUI 节点端 2.0.3**
+
+**新增**
+- .psapi 颜色参数支持 display: "color"，用于识别颜色控件。
+- PSCT 面板新增“默认预设后缀”设置项。
+- 默认预设支持后缀显示。
+
+**修复**
+- 修复 ComfyUI 保存工作流后导致 UXP 预设从“已选预设”重置为“默认预设”的问题。
+
+#### English
+
+**New**
+- .psapi color parameters support display: "color" for color-control detection.
+- The PSCT panel adds a Default preset suffix setting.
+- The default preset now supports suffix display.
+
+**Fixed**
+- Fixed UXP resetting the selected preset to Default Preset after saving a workflow in ComfyUI.
+
+### v2.0.2 — 2026-12-07
+
+#### 中文
+
+**ComfyUI 节点端 2.0.2**
+
+**新增**
+- 新增 PSCT 分享包导出：在工作流更多菜单中选择导出，可确认包内工作流、预设和参考图，按需勾选预设，导出.psctpack 文件。
+- 新增 PSCT 分享包导入：支持拖入或选择 .psctpack，预览工作流、预设和参考图，选择目标分组和预设后导入。
+- 工作流列表新增“更多”菜单，集中提供复制、重命名、删除和分享包操作。
+
+#### English
+
+**New**
+- PSCT Share Pack export: choose Export from the workflow More menu, review the bundled workflow, presets and reference images, select the presets to include, and export a .psctpack file.
+- PSCT Share Pack import: drop or choose a .psctpack file, preview the workflow, presets and reference images, then select the target category and presets to import.
+- A new More menu in the workflow list groups copy, rename, delete and share-pack actions.
+
+### v2.0.1 — 2026-12-07
+
+#### 中文
+
+首个 V2 节点版本：新增 PSCT 面板、工作流分组与排序、开放参数、预设、参考图、子图工作流和 V1 工作流转换。
+
+#### English
+
+Initial V2 node release: PSCT panel, workflow groups and ordering, exposed parameters, presets, reference images, subgraph workflows, and V1 workflow conversion.
+
 ## V1 版本 / V1 Version
 
 V1 节点仓库 / V1 node repository:
