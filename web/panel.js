@@ -56,6 +56,7 @@ const state = {
   forceActions: false,
   tutorialOpen: false,
   workflowDescription: "",
+  defaultPresetSuffix: "",
   descriptionEditing: false,
   logFiles: [],
   logPath: "",
@@ -244,6 +245,7 @@ function descriptorFromSpec(spec) {
   const type = String(typeSpec || "").toUpperCase();
   if (type === "INT") {
     const descriptor = { type: "INT", min: options.min, max: options.max, step: options.step ?? 1 };
+    if (options.display) descriptor.display = options.display;
     if (options.control_after_generate === true) descriptor.controlAfterGenerate = true;
     return descriptor;
   }
@@ -283,6 +285,7 @@ function widgetDescriptor(widget, node) {
     else if (Number.isFinite(step) && step >= 1 && Number.isInteger(step)) type = "INT";
     else if (!Number.isFinite(step) && Number.isInteger(widget.value)) type = "INT";
     const descriptor = { type, min: options.min, max: options.max, step: options.step };
+    if (options.display) descriptor.display = options.display;
     if (options.control_after_generate === true) descriptor.controlAfterGenerate = true;
     return descriptor;
   }
@@ -400,6 +403,7 @@ function collectParams() {
         min: descriptor.min,
         max: descriptor.max,
         step: descriptor.step,
+        display: descriptor.display || undefined,
         seedMode: seedMode || undefined,
         controlAfterGenerate: seedMode ? seedMode !== "fixed" : descriptor.controlAfterGenerate,
       });
@@ -558,6 +562,7 @@ async function loadParamOrder() {
     if (seq !== paramOrderSeq) return;
     state.paramOrder = (data.nodeIds || []).map(String);
     state.workflowDescription = String(data.tip || "");
+    state.defaultPresetSuffix = String(data.defaultPresetSuffix || "");
   } catch (error) {
     /* 没有 API 版本时保留当前顺序，避免刷新时先跳回默认顺序 */
   }
@@ -1009,6 +1014,9 @@ function injectStyle() {
     .ps-v2-desc:hover { background: rgba(255,255,255,.04); }
     .ps-v2-desc-empty { color: #6f7883; font-style: italic; }
     .ps-v2-desc-input { width: 100%; box-sizing: border-box; padding: 4px 6px; border-radius: 4px; border: 1px solid #4a4a4a; background: #1e1e1e; color: #cfd6df; font-size: 11px; }
+.ps-v2-default-preset { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: #9aa4b0; font-size: 11px; }
+.ps-v2-default-preset-label { flex: 0 0 auto; white-space: nowrap; }
+.ps-v2-default-preset-input { flex: 1 1 auto; min-width: 0; box-sizing: border-box; padding: 4px 6px; border-radius: 4px; border: 1px solid #4a4a4a; background: #1e1e1e; color: #cfd6df; font-size: 11px; }
     .ps-v2-current-badge { flex: 0 0 auto; padding: 1px 7px; border-radius: 6px; background: #1473e6; color: #fff; font-size: 10px; font-weight: 700; line-height: 1.6; letter-spacing: .3px; }
     .ps-v2-current-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #aab4c0; opacity: 1; }
     .ps-v2-btn-primary { background: #1473e6; border-color: #1473e6; color: #fff; font-weight: 600; }
@@ -1189,6 +1197,24 @@ function renderCurrentWorkflow() {
           },
           state.workflowDescription || t("descriptionPlaceholder", "可在此描述工作流(可选)")
         ),
+    h("label", { class: "ps-v2-default-preset", title: t("defaultPresetSuffixHint", "留空时显示默认预设") }, [
+      h("span", { class: "ps-v2-default-preset-label" }, t("defaultPresetSuffix", "默认预设后缀")),
+      h("input", {
+        class: "ps-v2-default-preset-input",
+        value: state.defaultPresetSuffix,
+        placeholder: t("defaultPresetSuffixPlaceholder", "留空显示默认预设"),
+        oninput: (event) => {
+          state.defaultPresetSuffix = event.target.value;
+        },
+        onblur: (event) => {
+          state.defaultPresetSuffix = String(event.target.value || "").trim();
+          event.target.value = state.defaultPresetSuffix;
+        },
+        onkeydown: (event) => {
+          if (event.key === "Enter") event.target.blur();
+        },
+      }),
+    ]),
   ]);
 }
 
@@ -3476,7 +3502,8 @@ function openShareExportDialog(preview) {
 
   function currentFileName() {
     const count = selectedPresets.size;
-    return `${fileNameBase}${count ? `-${count}个预设` : ""}.psctpack`;
+    const presetSuffix = count === 1 ? "1preset" : `${count}presets`;
+    return `${fileNameBase}${count ? `-${presetSuffix}` : ""}.psctpack`;
   }
 
   function refreshSelection() {
@@ -4401,9 +4428,9 @@ function buildExportMeta(name, prompt) {
     schema: 2,
     pluginMinVersion: "2.0.0",
     workflow: {
-      displayName: name.trim(),
       order: 0,
       tip: String(state.workflowDescription || "").trim(),
+      defaultPresetSuffix: String(state.defaultPresetSuffix || "").trim(),
     },
     imageNode: findImageNode(ordered),
     outputNode: findOutputNode(ordered),

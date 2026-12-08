@@ -163,7 +163,11 @@ def _update_psapi_source(files):
     try:
         with open(files["api"], "r", encoding="utf-8") as handle:
             document = json.load(handle)
-        source = document.setdefault("meta", {}).setdefault("source", {})
+        meta = document.setdefault("meta", {})
+        workflow = meta.get("workflow")
+        if isinstance(workflow, dict):
+            workflow.pop("displayName", None)
+        source = meta.setdefault("source", {})
         source["uiFile"] = os.path.basename(files["ui"])
         source["uiMtime"] = os.path.getmtime(files["ui"])
         paths.atomic_write_json(files["api"], document, make_backup=False)
@@ -171,7 +175,7 @@ def _update_psapi_source(files):
         _log("warn", "更新 psapi 的 uiFile 失败", name=os.path.basename(files["api"]), error=str(error)[:300])
 
 
-def _copy_workflow_files(source, target, new_name):
+def _copy_workflow_files(source, target):
     copied = []
     try:
         for key in WORKFLOW_KEYS:
@@ -183,8 +187,9 @@ def _copy_workflow_files(source, target, new_name):
             with open(target["api"], "r", encoding="utf-8") as handle:
                 document = json.load(handle)
             meta = document.setdefault("meta", {})
-            workflow = meta.setdefault("workflow", {})
-            workflow["displayName"] = new_name
+            workflow = meta.get("workflow")
+            if isinstance(workflow, dict):
+                workflow.pop("displayName", None)
             if os.path.isfile(target["ui"]):
                 source_meta = meta.setdefault("source", {})
                 source_meta["uiFile"] = os.path.basename(target["ui"])
@@ -526,6 +531,7 @@ async def handle_meta_read(request):
         nodeIds=node_ids,
         params=rows,
         tip=workflow.get("tip") or "",
+        defaultPresetSuffix=workflow.get("defaultPresetSuffix") or "",
     )
 
 
@@ -745,7 +751,7 @@ async def handle_copy(request):
         source_key = str(source_meta.get("key") or "")
     except Exception:
         source_key = ""
-    copied = _copy_workflow_files(source_files, target_files, new_name)
+    copied = _copy_workflow_files(source_files, target_files)
     if os.path.isfile(target_files["api"]):
         try:
             copied_meta, copied_prompt = meta_mod.read_psapi(target_files["api"])
@@ -1224,7 +1230,12 @@ def _share_preset_references(payload):
 
 
 def _share_export_filename(base_name, preset_count):
-    suffix = f"-{preset_count}个预设" if preset_count else ""
+    if not preset_count:
+        suffix = ""
+    elif preset_count == 1:
+        suffix = "-1preset"
+    else:
+        suffix = f"-{preset_count}presets"
     return f"{base_name}{suffix}.psctpack"
 
 
@@ -1244,8 +1255,7 @@ def _share_export_context(category, name, selected_presets=None):
     except Exception as error:
         raise meta_mod.ApiError(422, "invalid_psapi", f"读取 .psapi 失败：{error}")
 
-    workflow_meta = meta.get("workflow") or {}
-    display_name = str(workflow_meta.get("displayName") or workflow_meta.get("name") or name).strip() or name
+    display_name = name
     key = str(meta.get("key") or "").strip()
     preset_file = None
     all_presets = {}
@@ -1890,7 +1900,7 @@ async def handle_share_import_apply(request):
     meta = psapi_document.setdefault("meta", {})
     meta["key"] = new_key
     workflow_meta = meta.setdefault("workflow", {})
-    workflow_meta["displayName"] = name
+    workflow_meta.pop("displayName", None)
     source_meta = meta.setdefault("source", {})
     source_meta["uiFile"] = name + ".json"
     source_meta["uiMtime"] = time.time()

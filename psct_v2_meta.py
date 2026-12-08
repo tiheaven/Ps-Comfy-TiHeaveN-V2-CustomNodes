@@ -97,6 +97,9 @@ def normalize_meta(meta, prompt):
                 "max": item.get("max"),
                 "step": item.get("step"),
             }
+            display = item.get("display")
+            if isinstance(display, str) and display.strip():
+                clean_item["display"] = display.strip()[:32]
             # 只有真正的 seed 参数才写 seedMode/controlAfterGenerate。
             # 普通 INT/FLOAT/COMBO 参数不再带 "fixed"/false，避免 UXP 误判。
             if key == "seed" or SEED_KEY_PATTERN.search(key):
@@ -164,9 +167,9 @@ def normalize_meta(meta, prompt):
         "node": meta.get("node"),
         "key": str(meta.get("key") or "").strip(),
         "workflow": {
-            "displayName": workflow_meta.get("displayName") or "",
             "order": workflow_meta.get("order"),
             "tip": workflow_meta.get("tip") or "",
+            "defaultPresetSuffix": str(workflow_meta.get("defaultPresetSuffix") or "").strip()[:40],
         },
         "imageNode": image_node,
         "outputNode": output_node,
