@@ -2,8 +2,6 @@
 
 以下按产品、版本从高到低排列。 / Releases are grouped by product, newest first.
 
-> UXP 插件端未开源，其更新日志一并列在节点端 README 中。 / The UXP plugin is closed source; its release notes are included here.
-
 ### ComfyUI 节点端 / ComfyUI Nodes
 
 #### v2.0.3 — 2026-12-08
