@@ -1,106 +1,98 @@
 ## 更新日志 / Changelog
 <!-- PSCT_CHANGELOG_START -->
 
-以下按版本从高到低排列，按节点端、插件端、两端聚合。 / Releases are listed newest first, with Node, Plugin and Both scopes grouped together.
+### 2026-12-10 · Photoshop插件 2.0.3
 
-### v2.0.3 — 2026-12-08
+**修复**
+- 修复切换工作流后，同名开放参数卡片重复累积的问题。
 
-#### 中文
+**Fixed**
+- Fixed duplicate exposed-parameter cards with the same name accumulating after switching workflows.
+
+### 2026-12-08 · ComfyUI节点 2.0.3 / Photoshop插件 2.0.2
 
 **新增**
-- **插件端** 新增颜色选择控件。
-- **插件端** 支持识别节点动态输入组，避免误报缺少输入。
-- **节点端** PSCT 面板新增“默认预设后缀”设置项。
+- **Photoshop插件** 新增颜色选择控件。
+- **Photoshop插件** 支持识别节点动态输入组，避免误报缺少输入。
+- **ComfyUI节点** PSCT 面板新增“默认预设后缀”设置项。
 - **两端** .psapi 颜色参数支持 display: "color"，用于识别颜色控件。
 - **两端** 默认预设支持后缀显示。
 
 **修复**
-- **插件端** 修复切换工作流后，同名开放参数卡片重复累积的问题。
 - **两端** 修复 ComfyUI 保存工作流后导致 UXP 预设从“已选预设”重置为“默认预设”的问题。
-
-#### English
 
 **New**
 - **Plugin** Added a color picker control.
 - **Plugin** Recognize dynamic node input groups to avoid false missing-input warnings.
-- **Node** The PSCT panel adds a Default preset suffix setting.
+- **Nodes** The PSCT panel adds a Default preset suffix setting.
 - **Both** .psapi color parameters support display: "color" for color-control detection.
 - **Both** The default preset now supports suffix display.
 
 **Fixed**
-- **Plugin** Fixed duplicate exposed-parameter cards with the same name accumulating after switching workflows.
 - **Both** Fixed UXP resetting the selected preset to Default Preset after saving a workflow in ComfyUI.
 
-### v2.0.2 — 2026-12-07
-
-#### 中文
+### 2026-12-07 · ComfyUI节点 2.0.2
 
 **新增**
-- **节点端** 新增 PSCT 分享包导出：在工作流更多菜单中选择导出，可确认包内工作流、预设和参考图，按需勾选预设，导出.psctpack 文件。
-- **节点端** 新增 PSCT 分享包导入：支持拖入或选择 .psctpack，预览工作流、预设和参考图，选择目标分组和预设后导入。
-- **节点端** 工作流列表新增“更多”菜单，集中提供复制、重命名、删除和分享包操作。
-
-#### English
+- 新增 PSCT 分享包导出：在工作流更多菜单中选择导出，可确认包内工作流、预设和参考图，按需勾选预设，导出.psctpack 文件。
+- 新增 PSCT 分享包导入：支持拖入或选择 .psctpack，预览工作流、预设和参考图，选择目标分组和预设后导入。
+- 工作流列表新增“更多”菜单，集中提供复制、重命名、删除和分享包操作。
 
 **New**
-- **Node** PSCT Share Pack export: choose Export from the workflow More menu, review the bundled workflow, presets and reference images, select the presets to include, and export a .psctpack file.
-- **Node** PSCT Share Pack import: drop or choose a .psctpack file, preview the workflow, presets and reference images, then select the target category and presets to import.
-- **Node** A new More menu in the workflow list groups copy, rename, delete and share-pack actions.
+- PSCT Share Pack export: choose Export from the workflow More menu, review the bundled workflow, presets and reference images, select the presets to include, and export a .psctpack file.
+- PSCT Share Pack import: drop or choose a .psctpack file, preview the workflow, presets and reference images, then select the target category and presets to import.
+- A new More menu in the workflow list groups copy, rename, delete and share-pack actions.
 
-### v2.0.1 — 2026-12-07
-
-#### 中文
+### 2026-12-07 · ComfyUI节点 2.0.1 / Photoshop插件 2.0.1
 
 **新增**
-- **插件端** 重新开发的 V2 原生插件：通过 API 直连 ComfyUI，可与 V1 版本同时安装、同时使用；核心流程无需打开 ComfyUI 网页。
-- **插件端** 参数预设升级：预设同时保存参数值和节点显隐状态，加载时一并恢复。
-- **插件端** 任务状态与队列：在 PS 面板随时查看执行进度、队列及内存/显存占用，不用再切到 ComfyUI 网页操作；支持中止当前任务、中止全部任务和释放模型/缓存。
-- **插件端** 任务卡新增步骤计时与总计时：每一步执行都会显示耗时，任务结束时显示总用时，方便快速定位耗时较长的步骤。
-- **插件端** 参考图支持收藏星标：参考图列表会同时读取 reference 与 favorite，收藏图片显示星标，手动放入 favorite 的图片也会自动出现。
-- **插件端** 设置界面增加日志目录展示，定位插件问题时可以直接查看日志位置。
-- **插件端** 设置页新增“重启 ComfyUI 服务器”按钮，可在插件内直接重启并等待服务恢复，无需手动关闭控制台。
-- **插件端** 多服务器与独立 API Key：每台 ComfyUI 服务器单独保存地址和 API Key，不再共用公共 Key；启动后自动恢复上次使用的服务器和工作流。
-- **插件端** 选区扩展与连续抽卡：选区扩展支持无、小、中、大、全图快速选择；选区内容未变化时复用上次上传结果，避免重复上传。
-- **插件端** 批次执行与图层组：支持一次执行多批任务，多批返图自动创建图层组，并在返图时自动避开剪切蒙版。
-- **插件端** Photoshop 动作快捷键：可用 Photoshop 动作记录执行流程并绑定快捷键，之后按快捷键即可执行当前工作流。
-- **插件端** 参考图重新打开：参考图支持选区上传、收藏到 favorite，并可重新打开到 Photoshop；预设加载时自动恢复。
-- **节点端** ComfyUI 前端 PSCT 面板：统一管理工作流分组、排序、复制、移动、开放参数、V1 转换和日志。
-- **节点端** 上传目录按用途拆分：主选区使用 temp、参考图使用 reference、收藏使用 favorite；启动时清理临时目录，favorite 长期保留。
-- **节点端** 节点日志页显示日志目录，并支持一键复制路径。
-- **节点端** PSCT 面板工作流校验与快速打开：提供工作流校验提示，可从 PSCT 面板快速打开工作流；PSCT 工作流在 ComfyUI 标签页前显示标识。
-- **节点端** 外部工作流保存：外部打开的工作流设置开放参数后，可一键保存到专用目录并指定分类，插件端立即无感刷新。
-- **节点端** 新增内置示例工作流，可在 ComfyUI 的模板（Templates）中直接加载，快速体验 PSCT 工作流。
+- **Photoshop插件** 重新开发的 V2 原生插件：通过 API 直连 ComfyUI，可与 V1 版本同时安装、同时使用；核心流程无需打开 ComfyUI 网页。
+- **Photoshop插件** 参数预设升级：预设同时保存参数值和节点显隐状态，加载时一并恢复。
+- **Photoshop插件** 任务状态与队列：在 PS 面板随时查看执行进度、队列及内存/显存占用，不用再切到 ComfyUI 网页操作；支持中止当前任务、中止全部任务和释放模型/缓存。
+- **Photoshop插件** 任务卡新增步骤计时与总计时：每一步执行都会显示耗时，任务结束时显示总用时，方便快速定位耗时较长的步骤。
+- **Photoshop插件** 参考图支持收藏星标：参考图列表会同时读取 reference 与 favorite，收藏图片显示星标，手动放入 favorite 的图片也会自动出现。
+- **Photoshop插件** 设置界面增加日志目录展示，定位插件问题时可以直接查看日志位置。
+- **Photoshop插件** 设置页新增“重启 ComfyUI 服务器”按钮，可在插件内直接重启并等待服务恢复，无需手动关闭控制台。
+- **Photoshop插件** 多服务器与独立 API Key：每台 ComfyUI 服务器单独保存地址和 API Key，不再共用公共 Key；启动后自动恢复上次使用的服务器和工作流。
+- **Photoshop插件** 选区扩展与连续抽卡：选区扩展支持无、小、中、大、全图快速选择；选区内容未变化时复用上次上传结果，避免重复上传。
+- **Photoshop插件** 批次执行与图层组：支持一次执行多批任务，多批返图自动创建图层组，并在返图时自动避开剪切蒙版。
+- **Photoshop插件** Photoshop 动作快捷键：可用 Photoshop 动作记录执行流程并绑定快捷键，之后按快捷键即可执行当前工作流。
+- **Photoshop插件** 参考图重新打开：参考图支持选区上传、收藏到 favorite，并可重新打开到 Photoshop；预设加载时自动恢复。
+- **ComfyUI节点** ComfyUI 前端 PSCT 面板：统一管理工作流分组、排序、复制、移动、开放参数、V1 转换和日志。
+- **ComfyUI节点** 上传目录按用途拆分：主选区使用 temp、参考图使用 reference、收藏使用 favorite；启动时清理临时目录，favorite 长期保留。
+- **ComfyUI节点** 节点日志页显示日志目录，并支持一键复制路径。
+- **ComfyUI节点** PSCT 面板工作流校验与快速打开：提供工作流校验提示，可从 PSCT 面板快速打开工作流；PSCT 工作流在 ComfyUI 标签页前显示标识。
+- **ComfyUI节点** 外部工作流保存：外部打开的工作流设置开放参数后，可一键保存到专用目录并指定分类，插件端立即无感刷新。
+- **ComfyUI节点** 新增内置示例工作流，可在 ComfyUI 的模板（Templates）中直接加载，快速体验 PSCT 工作流。
 - **两端** 工作流保存自动同步：在 ComfyUI 保存后自动推送到 PS 面板，无需手动刷新；仍保留手动刷新入口。
 - **两端** 节点级开放参数与可见性：在节点上方的 PSCT 按钮中选择开放参数，并支持按节点显示、忽略和默认忽略。
 - **两端** 预设可保存和引用参考图：保存时把参考图收藏到 favorite，加载预设时自动恢复；预设中没有的参考图会被清空。
 - **两端** 子图工作流：支持 ComfyUI 子图，并可将子图内部节点的开放参数映射到外层节点，在 Photoshop 面板中直接调整。
 
 **改进**
-- **插件端** 界面全面重做：新的任务卡、工作流列表、参数面板和三语界面，并针对 Photoshop 面板的弹窗、滚动和控件限制做了兼容。
-- **插件端** 优化工作流保存后的无感刷新：重载前记录当前开放参数和参考图，重载后恢复仍然有效的值，减少重新填写。
-- **插件端** 优化文生图模式适配，扩展无主图工作流的使用体验。
-- **插件端** 完善错误提示：捕获 ComfyUI 节点校验错误，直接显示具体节点、参数和原因。
-- **插件端** 提示词历史保留数量：自动保存最近提示词，并可在设置中调整保留数量。
-- **插件端** 内存控制优化：任务结束、中止或切换工作流后及时释放临时图像与缓存，降低长时间使用时的内存占用。
-- **节点端** 工作流适配更简单：分组、排序、复制和移动都在 ComfyUI 前端完成，不再需要改文件夹或文件名。
-- **节点端** 内置节点整合：颜色还原与重绘尺寸节点随 V2 节点包提供，并补充更多节点中文翻译。
+- **Photoshop插件** 界面全面重做：新的任务卡、工作流列表、参数面板和三语界面，并针对 Photoshop 面板的弹窗、滚动和控件限制做了兼容。
+- **Photoshop插件** 优化工作流保存后的无感刷新：重载前记录当前开放参数和参考图，重载后恢复仍然有效的值，减少重新填写。
+- **Photoshop插件** 优化文生图模式适配，扩展无主图工作流的使用体验。
+- **Photoshop插件** 完善错误提示：捕获 ComfyUI 节点校验错误，直接显示具体节点、参数和原因。
+- **Photoshop插件** 提示词历史保留数量：自动保存最近提示词，并可在设置中调整保留数量。
+- **Photoshop插件** 内存控制优化：任务结束、中止或切换工作流后及时释放临时图像与缓存，降低长时间使用时的内存占用。
+- **ComfyUI节点** 工作流适配更简单：分组、排序、复制和移动都在 ComfyUI 前端完成，不再需要改文件夹或文件名。
+- **ComfyUI节点** 内置节点整合：颜色还原与重绘尺寸节点随 V2 节点包提供，并补充更多节点中文翻译。
 - **两端** 图像传输改造：兼容 8/16/32 位图像，分块上传并显示进度，PNG 编码更快，相同选区自动复用上传。
 - **两端** 开放参数体验完善：参考图上传与选项、提示词历史、种子固定/随机/递增/递减、数字输入与拖动调整。
 
 **修复**
-- **插件端** 修复切换 ComfyUI 服务器后 WebSocket 连接没有正确重建的问题。
-- **插件端** 修复选区越界导致图像异常的问题。
-- **节点端** 示例工作流文件名统一改为英文，修复 Registry 打包时中文文件名导致的兼容问题。
+- **Photoshop插件** 修复切换 ComfyUI 服务器后 WebSocket 连接没有正确重建的问题。
+- **Photoshop插件** 修复选区越界导致图像异常的问题。
+- **ComfyUI节点** 示例工作流文件名统一改为英文，修复 Registry 打包时中文文件名导致的兼容问题。
 - **两端** 解决部分 ComfyUI 版本下工作流无法在 PS 端运行的问题，并保留详细日志便于排查。
 - **两端** 修复队列标签重叠、空分组导致当前工作流被清空、文字控件无法禁用等问题。
 - **两端** 使用 ComfyUI 原生 API 导出工作流，修复部分 ComfyUI 版本保存工作流后无法运行的兼容问题。
 
 **兼容**
-- **节点端** 起点 LoadImage 不再必须命名为 main，通过前端起终点标识和 PSCT 按钮完成配置。
+- **ComfyUI节点** 起点 LoadImage 不再必须命名为 main，通过前端起终点标识和 PSCT 按钮完成配置。
 - **两端** V1 与 V2 可以同时安装、同时使用；支持一键转换 V1 工作流，并支持 ComfyUI Nodes 2.0。
 - **两端** 兼容 ComfyUI-DD-Translation：中文环境下开放参数名称自动调用语言包；解决与 aigodlike-comfyui-translation 的冲突，开放节点不再依赖节点命名。
-
-#### English
 
 **New**
 - **Plugin** Rebuilt V2 native plugin: connects directly to ComfyUI over the API and can be installed and used alongside V1; core workflows no longer require the ComfyUI web UI.
@@ -115,12 +107,12 @@
 - **Plugin** Batch runs and layer groups: run multiple batches at once, group returned images into layers, and automatically avoid clipping masks.
 - **Plugin** Photoshop action shortcuts: record the run as a Photoshop action, bind a shortcut, and execute the current workflow with that shortcut.
 - **Plugin** Reopen reference images: upload selections as references, save them to favorite, reopen them in Photoshop, and restore them with presets.
-- **Node** PSCT panel in the ComfyUI frontend for workflow groups, ordering, copying, moving, exposed parameters, V1 conversion and logs.
-- **Node** Upload folders are now separated by purpose: temp for the main selection, reference for references, and favorite for long-term favorites; temp/reference are cleared on startup while favorite is preserved.
-- **Node** The node log page now shows the log directory with one-click path copying.
-- **Node** PSCT panel workflow checks and quick open: validation hints, quick opening from the panel, and a PSCT marker before workflow tabs in ComfyUI.
-- **Node** External workflow save: after exposing parameters in an externally opened workflow, save it to the dedicated directory with a category in one click and let the plugin refresh seamlessly.
-- **Node** Added built-in example workflows that can be loaded directly from ComfyUI Templates for a quick PSCT start.
+- **Nodes** PSCT panel in the ComfyUI frontend for workflow groups, ordering, copying, moving, exposed parameters, V1 conversion and logs.
+- **Nodes** Upload folders are now separated by purpose: temp for the main selection, reference for references, and favorite for long-term favorites; temp/reference are cleared on startup while favorite is preserved.
+- **Nodes** The node log page now shows the log directory with one-click path copying.
+- **Nodes** PSCT panel workflow checks and quick open: validation hints, quick opening from the panel, and a PSCT marker before workflow tabs in ComfyUI.
+- **Nodes** External workflow save: after exposing parameters in an externally opened workflow, save it to the dedicated directory with a category in one click and let the plugin refresh seamlessly.
+- **Nodes** Added built-in example workflows that can be loaded directly from ComfyUI Templates for a quick PSCT start.
 - **Both** Automatic workflow sync: saving in ComfyUI pushes the workflow to the Photoshop panel without a manual refresh, while the refresh button remains available.
 - **Both** Node-level exposed parameters and visibility: choose exposed parameters from the PSCT button above a node, with per-node show, ignore and default-ignore controls.
 - **Both** Presets can save and restore reference images: selected references are copied to favorite when saving and restored when loading; references not present in the preset are cleared.
@@ -133,21 +125,21 @@
 - **Plugin** Improved error messages: ComfyUI node validation errors now show the specific node, parameter and reason.
 - **Plugin** Prompt history retention: recent prompts are saved automatically, and the number retained can be configured.
 - **Plugin** Improved memory control: temporary images and caches are released promptly after a task finishes, is stopped, or when switching workflows, reducing memory use during long sessions.
-- **Node** Simpler workflow setup: grouping, ordering, copying and moving are done in the ComfyUI frontend, with no folder or filename changes required.
-- **Node** Integrated built-in nodes: color restoration and repaint-size nodes ship with the V2 node package, with additional Chinese node translations.
+- **Nodes** Simpler workflow setup: grouping, ordering, copying and moving are done in the ComfyUI frontend, with no folder or filename changes required.
+- **Nodes** Integrated built-in nodes: color restoration and repaint-size nodes ship with the V2 node package, with additional Chinese node translations.
 - **Both** Reworked image transfer: supports 8/16/32-bit images, chunked uploads with progress, faster PNG encoding, and automatic reuse of identical selections.
 - **Both** Improved exposed-parameter experience: reference image uploads and options, prompt history, fixed/random/increment/decrement seed modes, numeric input and drag adjustment.
 
 **Fixed**
 - **Plugin** Fixed WebSocket connections not being recreated correctly after switching ComfyUI servers.
 - **Plugin** Fixed image artifacts caused when a selection crossed the canvas boundary.
-- **Node** Example workflow filenames now use English, fixing packaging compatibility caused by Chinese filenames in the Registry.
+- **Nodes** Example workflow filenames now use English, fixing packaging compatibility caused by Chinese filenames in the Registry.
 - **Both** Fixed workflows failing to run in Photoshop on some ComfyUI versions, with detailed logs for diagnosis.
 - **Both** Fixed overlapping queue labels, empty groups clearing the current workflow, and text controls not being disabled.
 - **Both** Use the native ComfyUI API to export workflows, fixing compatibility issues where workflows saved by some ComfyUI versions could not run.
 
 **Compatibility**
-- **Node** The start LoadImage no longer has to be named main; start/end markers and the PSCT button handle configuration.
+- **Nodes** The start LoadImage no longer has to be named main; start/end markers and the PSCT button handle configuration.
 - **Both** V1 and V2 can be installed and used side by side, with one-click V1 workflow conversion and ComfyUI Nodes 2.0 support.
 - **Both** ComfyUI-DD-Translation compatibility: exposed parameter names use its language packs in Chinese, and the conflict with aigodlike-comfyui-translation is resolved so exposed nodes no longer depend on node names.
 
