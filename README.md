@@ -1,4 +1,5 @@
 ## 更新日志 / Changelog
+<!-- PSCT_CHANGELOG_START -->
 
 以下按版本从高到低排列，按节点端、插件端、两端聚合。 / Releases are listed newest first, with Node, Plugin and Both scopes grouped together.
 
@@ -14,6 +15,7 @@
 - **两端** 默认预设支持后缀显示。
 
 **修复**
+- **插件端** 修复切换工作流后，同名开放参数卡片重复累积的问题。
 - **两端** 修复 ComfyUI 保存工作流后导致 UXP 预设从“已选预设”重置为“默认预设”的问题。
 
 #### English
@@ -26,6 +28,7 @@
 - **Both** The default preset now supports suffix display.
 
 **Fixed**
+- **Plugin** Fixed duplicate exposed-parameter cards with the same name accumulating after switching workflows.
 - **Both** Fixed UXP resetting the selected preset to Default Preset after saving a workflow in ComfyUI.
 
 ### v2.0.2 — 2026-12-07
@@ -147,6 +150,9 @@
 - **Node** The start LoadImage no longer has to be named main; start/end markers and the PSCT button handle configuration.
 - **Both** V1 and V2 can be installed and used side by side, with one-click V1 workflow conversion and ComfyUI Nodes 2.0 support.
 - **Both** ComfyUI-DD-Translation compatibility: exposed parameter names use its language packs in Chinese, and the conflict with aigodlike-comfyui-translation is resolved so exposed nodes no longer depend on node names.
+
+<!-- PSCT_CHANGELOG_END -->
+
 
 # Ps-Comfy-TiHeaveN V2 · ComfyUI 节点
 
