@@ -1,6 +1,14 @@
 ## 更新日志 / Changelog
 <!-- PSCT_CHANGELOG_START -->
 
+### 2026-12-11 · Photoshop插件 2.0.4
+
+**修复**
+- 修复多服务器切换后的数据串用污染。
+
+**Fixed**
+- Fixed data contamination when switching between multiple servers.
+
 ### 2026-12-10 · Photoshop插件 2.0.3
 
 **修复**
